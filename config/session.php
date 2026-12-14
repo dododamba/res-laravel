@@ -169,7 +169,9 @@ return [
     |
     */
 
-    'secure' => env('SESSION_SECURE_COOKIE'),
+    // OPS-018 : en production le cookie de session est « Secure » par défaut, même si la
+    // variable est oubliée dans .env. Hors production : null = suit le schéma de la requête.
+    'secure' => env('SESSION_SECURE_COOKIE', env('APP_ENV', 'production') === 'production' ? true : null),
 
     /*
     |--------------------------------------------------------------------------
