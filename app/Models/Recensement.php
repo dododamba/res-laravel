@@ -14,7 +14,12 @@ class Recensement extends Model
     protected $keyType = 'string';
     public $incrementing = false;
 
-    protected $guarded = [];
+    /**
+     * BE-014 : les agents du circuit de validation ne sont jamais affectés en masse
+     * (ils sont posés explicitement par les contrôleurs et le workflow). « statut » reste
+     * assignable car la synchronisation mobile (SyncApiController) le fixe via fill().
+     */
+    protected $guarded = ['enqueteur_id', 'controleur_id', 'validateur_id', 'deleted_at'];
 
     /**
      * Surchage de fill() pour mapper automatiquement les clés camelCase de l'API mobile vers le snake_case SQL.

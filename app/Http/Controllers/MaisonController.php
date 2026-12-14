@@ -7,10 +7,35 @@ use App\Models\Parameters\Carre;
 use App\Enums\MaisonStatut;
 use App\Services\Workflow\MaisonWorkflowService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
 
 class MaisonController extends Controller
 {
+    /** Champs fichier : traités par Media Library, jamais écrits comme colonnes. */
+    private const FILE_FIELDS = ['photo', 'document_cadastre'];
+
+    /**
+     * Règles de validation du formulaire web d'habitation (création et modification).
+     * Liste blanche : seuls ces champs peuvent être écrits (BE-014).
+     */
+    private function rules(): array
+    {
+        return [
+            'numero_porte' => 'required|integer|min:1',
+            'adresse' => 'required|string|max:255',
+            'carre_id' => 'required|exists:carres,id',
+            'reference_cadastrale' => 'nullable|string|max:255',
+            'nombre_hommes' => 'required|integer|min:0',
+            'nombre_femmes' => 'required|integer|min:0',
+            'nombre_enfants' => 'required|integer|min:0',
+            'gps_latitude' => 'nullable|numeric|between:-90,90',
+            'gps_longitude' => 'nullable|numeric|between:-180,180',
+            'photo' => 'nullable|image|max:5120', // Max 5Mo
+            'document_cadastre' => 'nullable|file|mimes:pdf,jpeg,png|max:10240', // Max 10Mo
+        ];
+    }
+
     /**
      * Liste des fiches d'habitations (Maisons)
      */
@@ -56,21 +81,11 @@ class MaisonController extends Controller
     {
         Gate::authorize('create', Maison::class);
 
-        $request->validate([
-            'numero_porte' => 'required|integer|min:1',
-            'adresse' => 'required|string|max:255',
-            'carre_id' => 'required|exists:carres,id',
-            'nombre_hommes' => 'required|integer|min:0',
-            'nombre_femmes' => 'required|integer|min:0',
-            'nombre_enfants' => 'required|integer|min:0',
-            'gps_latitude' => 'nullable|numeric|between:-90,90',
-            'gps_longitude' => 'nullable|numeric|between:-180,180',
-            'photo' => 'nullable|image|max:5120', // Max 5Mo
-            'document_cadastre' => 'nullable|file|mimes:pdf,jpeg,png|max:10240', // Max 10Mo
-        ]);
+        $data = $request->validate($this->rules());
 
         $maison = new Maison();
-        $maison->fill($request->all());
+        // BE-014 : uniquement les champs validés (statut, enqueteur/controleur/validateur non forçables).
+        $maison->fill(Arr::except($data, self::FILE_FIELDS));
         $maison->statut = MaisonStatut::BROUILLON;
 
         // Trace automatique de l'enquêteur connecté
@@ -141,18 +156,7 @@ class MaisonController extends Controller
     {
         Gate::authorize('update', $maison);
 
-        $request->validate([
-            'numero_porte' => 'required|integer|min:1',
-            'adresse' => 'required|string|max:255',
-            'carre_id' => 'required|exists:carres,id',
-            'nombre_hommes' => 'required|integer|min:0',
-            'nombre_femmes' => 'required|integer|min:0',
-            'nombre_enfants' => 'required|integer|min:0',
-            'gps_latitude' => 'nullable|numeric|between:-90,90',
-            'gps_longitude' => 'nullable|numeric|between:-180,180',
-            'photo' => 'nullable|image|max:5120',
-            'document_cadastre' => 'nullable|file|mimes:pdf,jpeg,png|max:10240',
-        ]);
+        $data = $request->validate($this->rules());
 
         $changes = [];
         $fields = ['numero_porte', 'adresse', 'carre_id', 'nombre_hommes', 'nombre_femmes', 'nombre_enfants', 'gps_latitude', 'gps_longitude'];
@@ -165,7 +169,8 @@ class MaisonController extends Controller
             }
         }
 
-        $maison->update($request->all());
+        // BE-014 : uniquement les champs validés.
+        $maison->update(Arr::except($data, self::FILE_FIELDS));
 
         if ($request->hasFile('photo')) {
             $maison->clearMediaCollection('photos_habitation');

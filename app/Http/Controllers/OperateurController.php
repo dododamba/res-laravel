@@ -10,11 +10,49 @@ use App\Models\Campagne;
 use App\Enums\OperateurStatut;
 use App\Enums\EntrepriseTaille;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\DB;
 
 class OperateurController extends Controller
 {
+    /** Champs fichier : traités par Media Library, jamais écrits comme colonnes. */
+    private const FILE_FIELDS = ['photo_commerce', 'document_commerciaux'];
+
+    /**
+     * Règles du formulaire web d'opérateur (création, ou modification si $operateur est fourni).
+     * Liste blanche : seuls ces champs peuvent être écrits (BE-014).
+     */
+    private function rules(?Operateur $operateur = null): array
+    {
+        $ignore = $operateur ? ','.$operateur->id : '';
+
+        return [
+            'nom_commercial' => 'required|string|max:255',
+            'nom_entreprise' => 'required|string|max:255',
+            'promoteur_nom' => 'required|string|max:100',
+            'promoteur_prenom' => 'required|string|max:100',
+            'telephone' => 'nullable|string|max:255',
+            'adresse' => 'nullable|string|max:255',
+            'rccm' => 'nullable|string|max:50|unique:operateurs,rccm'.$ignore,
+            'nif' => 'nullable|string|max:50|unique:operateurs,nif'.$ignore,
+            'categorie_id' => 'required|exists:categorie_operateurs,id',
+            'campagne_id' => 'required|exists:campagnes,id',
+            'quartier_id' => 'required|exists:quartiers,id',
+            'carre_id' => 'required|exists:carres,id',
+            'effectif_hommes' => 'required|integer|min:0',
+            'effectif_femmes' => 'required|integer|min:0',
+            'effectif_total' => 'required|integer|min:0',
+            'effectif_permanents' => 'required|integer|min:0',
+            'effectif_temporaires' => 'required|integer|min:0',
+            'gps_latitude' => 'nullable|numeric|between:-90,90',
+            'gps_longitude' => 'nullable|numeric|between:-180,180',
+            'photo_commerce' => 'nullable|image|max:5120',
+            'document_commerciaux' => 'nullable|file|mimes:pdf,jpeg,png|max:10240',
+        ];
+    }
+
     /**
      * Liste des fiches d'opérateurs économiques.
      */
@@ -68,27 +106,7 @@ class OperateurController extends Controller
      */
     public function store(Request $request)
     {
-        $request->validate([
-            'nom_commercial' => 'required|string|max:255',
-            'nom_entreprise' => 'required|string|max:255',
-            'promoteur_nom' => 'required|string|max:100',
-            'promoteur_prenom' => 'required|string|max:100',
-            'rccm' => 'nullable|string|max:50|unique:operateurs,rccm',
-            'nif' => 'nullable|string|max:50|unique:operateurs,nif',
-            'categorie_id' => 'required|exists:categorie_operateurs,id',
-            'campagne_id' => 'required|exists:campagnes,id',
-            'quartier_id' => 'required|exists:quartiers,id',
-            'carre_id' => 'required|exists:carres,id',
-            'effectif_hommes' => 'required|integer|min:0',
-            'effectif_femmes' => 'required|integer|min:0',
-            'effectif_total' => 'required|integer|min:0',
-            'effectif_permanents' => 'required|integer|min:0',
-            'effectif_temporaires' => 'required|integer|min:0',
-            'gps_latitude' => 'nullable|numeric|between:-90,90',
-            'gps_longitude' => 'nullable|numeric|between:-180,180',
-            'photo_commerce' => 'nullable|image|max:5120',
-            'document_commerciaux' => 'nullable|file|mimes:pdf,jpeg,png|max:10240',
-        ]);
+        $data = $request->validate($this->rules());
 
         // Validation croisée des effectifs (Règles métiers Symfony d'origine)
         $total = (int)$request->input('effectif_total');
@@ -104,9 +122,13 @@ class OperateurController extends Controller
             return back()->withInput()->withErrors(['effectif_total' => 'L\'effectif total doit être exactement égal à la somme permanents + temporaires.']);
         }
 
-        $operateur = DB::transaction(function () use ($request) {
+        $operateur = DB::transaction(function () use ($request, $data) {
             $op = new Operateur();
-            $op->fill($request->all());
+            // BE-014 : uniquement les champs validés ; les fichiers ne sont pas des colonnes.
+            $op->fill(Arr::except($data, self::FILE_FIELDS));
+            // BE-014 : id et uuid sont NOT NULL et le modèle ne les génère pas (création web en échec).
+            $op->id = (string) Str::uuid();
+            $op->uuid = $op->id;
             $op->statut = OperateurStatut::BROUILLON;
             
             // Assignation automatique de la taille de l'entreprise d'après ses effectifs
@@ -186,27 +208,7 @@ class OperateurController extends Controller
      */
     public function update(Request $request, Operateur $operateur)
     {
-        $request->validate([
-            'nom_commercial' => 'required|string|max:255',
-            'nom_entreprise' => 'required|string|max:255',
-            'promoteur_nom' => 'required|string|max:100',
-            'promoteur_prenom' => 'required|string|max:100',
-            'rccm' => 'nullable|string|max:50|unique:operateurs,rccm,' . $operateur->id,
-            'nif' => 'nullable|string|max:50|unique:operateurs,nif,' . $operateur->id,
-            'categorie_id' => 'required|exists:categorie_operateurs,id',
-            'campagne_id' => 'required|exists:campagnes,id',
-            'quartier_id' => 'required|exists:quartiers,id',
-            'carre_id' => 'required|exists:carres,id',
-            'effectif_hommes' => 'required|integer|min:0',
-            'effectif_femmes' => 'required|integer|min:0',
-            'effectif_total' => 'required|integer|min:0',
-            'effectif_permanents' => 'required|integer|min:0',
-            'effectif_temporaires' => 'required|integer|min:0',
-            'gps_latitude' => 'nullable|numeric|between:-90,90',
-            'gps_longitude' => 'nullable|numeric|between:-180,180',
-            'photo_commerce' => 'nullable|image|max:5120',
-            'document_commerciaux' => 'nullable|file|mimes:pdf,jpeg,png|max:10240',
-        ]);
+        $data = $request->validate($this->rules($operateur));
 
         $total = (int)$request->input('effectif_total');
         $hommes = (int)$request->input('effectif_hommes');
@@ -221,9 +223,10 @@ class OperateurController extends Controller
             return back()->withInput()->withErrors(['effectif_total' => 'L\'effectif total doit être exactement égal à la somme permanents + temporaires.']);
         }
 
-        DB::transaction(function () use ($request, $operateur, $total) {
+        DB::transaction(function () use ($request, $data, $operateur, $total) {
+            $fields = Arr::except($data, self::FILE_FIELDS);
             $changes = [];
-            foreach ($request->except(['photo_commerce', 'document_commerciaux']) as $field => $value) {
+            foreach ($fields as $field => $value) {
                 if ($operateur->{$field} != $value) {
                     $changes[$field] = [
                         'before' => $operateur->{$field},
@@ -232,7 +235,8 @@ class OperateurController extends Controller
                 }
             }
 
-            $operateur->fill($request->all());
+            // BE-014 : uniquement les champs validés.
+            $operateur->fill($fields);
 
             // Recalcul de la taille de l'entreprise
             if ($total < 10) {

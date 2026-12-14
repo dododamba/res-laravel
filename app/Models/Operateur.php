@@ -18,7 +18,12 @@ class Operateur extends Model implements HasMedia
     protected $keyType = 'string';
     public $incrementing = false;
 
-    protected $guarded = [];
+    /**
+     * BE-014 : les agents du circuit de validation ne sont jamais affectés en masse
+     * (ils sont posés explicitement par les contrôleurs et le workflow). « statut » reste
+     * assignable car la synchronisation mobile (SyncApiController) le fixe via fill().
+     */
+    protected $guarded = ['enqueteur_id', 'validateur_id', 'deleted_at'];
 
     protected $casts = [
         'statut' => OperateurStatut::class,
