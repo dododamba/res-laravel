@@ -80,4 +80,20 @@ class PaiementTaxe extends Model implements HasMedia
         $this->addMediaCollection('justificatifs_paiement')
              ->acceptsMimeTypes(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
     }
+
+    /**
+     * Paiements datés de l'année civile donnée (DEC-032 : année fiscale = année civile).
+     * BE-028 : intervalle [1er janvier ; 1er janvier suivant[ au lieu de whereYear(),
+     * pour que l'index sur date_paiement soit utilisable. Année invalide : aucun résultat.
+     */
+    public function scopePayesEnAnnee($query, $annee)
+    {
+        $annee = filter_var($annee, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1900, 'max_range' => 2999]]);
+        if ($annee === false) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->where('date_paiement', '>=', sprintf('%04d-01-01 00:00:00', $annee))
+            ->where('date_paiement', '<', sprintf('%04d-01-01 00:00:00', $annee + 1));
+    }
 }

@@ -36,7 +36,7 @@ class PaiementApiController extends Controller
         }
 
         if ($request->filled('annee')) {
-            $query->whereYear('date_paiement', $request->input('annee'));
+            $query->payesEnAnnee($request->input('annee')); // BE-028 : intervalle de dates (index utilisable)
         }
 
         if ($request->filled('mode_paiement')) {
