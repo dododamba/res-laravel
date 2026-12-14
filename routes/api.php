@@ -18,15 +18,19 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
 
     // Espace de compatibilité spécifique pour l'application Mobile Ionic (/api/v1/auth/*)
     Route::prefix('auth')->group(function () {
-        Route::post('/login', [App\Http\Controllers\Api\v1\AuthApiController::class, 'login'])->name('auth.login');
-        Route::middleware('auth:sanctum')->group(function () {
+        // SEC-010 : débit limité par IP (throttle:api-login) + échecs limités par compte dans le contrôleur.
+        Route::post('/login', [App\Http\Controllers\Api\v1\AuthApiController::class, 'login'])
+            ->middleware('throttle:api-login')
+            ->name('auth.login');
+        Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
             Route::get('/profile', [App\Http\Controllers\Api\v1\AuthApiController::class, 'profile'])->name('auth.profile');
             Route::post('/profile', [App\Http\Controllers\Api\v1\AuthApiController::class, 'updateProfile'])->name('auth.profile.update');
         });
     });
 
     // 2. Routes d'enquêtes sécurisées (requiert un token Sanctum valide d'enquêteur)
-    Route::middleware('auth:sanctum')->group(function () {
+    // SEC-010 : 120 requêtes/minute par utilisateur (throttle:api, défini dans bootstrap/app.php).
+    Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         
         // Endpoints de synchronisation offline/online (Sync)
         Route::post('/sync/pull', [App\Http\Controllers\Api\v1\SyncApiController::class, 'pull'])->name('sync.pull');
@@ -52,7 +56,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         // -------------------------------------------------------------
         Route::middleware('admin.api')->group(function () {
             // Doublon de /auth/login : inerte (exige déjà un jeton administrateur).
-            Route::post('/login', [App\Http\Controllers\Api\v1\AuthApiController::class, 'login'])->name('login');
+            Route::post('/login', [App\Http\Controllers\Api\v1\AuthApiController::class, 'login'])->middleware('throttle:api-login')->name('login');
 
             Route::post('/recensements', [SurveyApiController::class, 'createRecensement'])->name('recensements.create');
             Route::post('/maisons', [SurveyApiController::class, 'createMaison'])->name('maisons.create');

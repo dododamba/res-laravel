@@ -9,6 +9,8 @@ use App\Http\Resources\ApiError;
 use Illuminate\Http\Request;
 use App\Policies\UserAdministrationPolicy;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Support\Facades\RateLimiter;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -46,6 +48,13 @@ return Application::configure(basePath: dirname(__DIR__))
             : ['request_id' => ApiError::requestId(request())]);
     })
     ->booted(function () {
+        // SEC-010 — limitation de débit de l'API (a03).
+        // api-login : par IP, toutes tentatives confondues (les échecs par compte sont limités
+        // dans AuthApiController::login). api : par utilisateur authentifié, sinon par IP.
+        RateLimiter::for('api-login', fn (Request $request) => Limit::perMinute(20)->by('api-login-ip:'.$request->ip()));
+        RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)
+            ->by($request->user()?->getAuthIdentifier() ? 'api-user:'.$request->user()->getAuthIdentifier() : 'api-ip:'.$request->ip()));
+
         // SEC-011 — garde hiérarchique de l'administration des comptes (a03).
         Gate::define('admin.manage-user', [UserAdministrationPolicy::class, 'manageUser']);
         Gate::define('admin.assign-roles', [UserAdministrationPolicy::class, 'assignRoles']);

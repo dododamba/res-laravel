@@ -8,6 +8,9 @@ use App\Traits\ApiResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
+use App\Http\Resources\ApiError;
 use Illuminate\Validation\ValidationException;
 use Carbon\Carbon;
 
@@ -15,8 +18,19 @@ class AuthApiController extends Controller
 {
     use ApiResponse; // Fournit buildResponse() unifié pour l'API v1
 
+    /** SEC-010 : échecs autorisés par couple (identifiant, IP) sur la fenêtre ci-dessous. */
+    private const MAX_FAILED_PER_ACCOUNT_IP = 5;
+    private const FAILED_WINDOW_SECONDS = 900;
+    /** SEC-010 : plafond d'échecs par identifiant, toutes IP confondues (anti force brute distribuée). */
+    private const MAX_FAILED_PER_ACCOUNT = 50;
+    private const ACCOUNT_WINDOW_SECONDS = 3600;
+
     /**
      * Endpoint API : Connexion d'un Agent d'Enquêtes (Mobile / Web API)
+     *
+     * SEC-010 : message d'échec unique (pas d'énumération des comptes), limitation des échecs
+     * par (identifiant + IP) et par identifiant, plus de verrouillage persistant du compte
+     * déclenchable par un tiers. Le débit global par IP est limité par la route (throttle:api-login).
      */
     public function login(Request $request): JsonResponse
     {
@@ -26,65 +40,62 @@ class AuthApiController extends Controller
             'password' => 'required|string',
         ]);
 
-        $email = $request->input('email') ?? $request->input('username');
-        $password = $request->input('password');
+        $email = (string) ($request->input('email') ?? $request->input('username'));
+        $password = (string) $request->input('password');
+
+        $identity = sha1(Str::lower(trim($email)));
+        $pairKey = 'api-login-fail:'.$identity.'|'.$request->ip();
+        $accountKey = 'api-login-fail-account:'.$identity;
+
+        if (RateLimiter::tooManyAttempts($pairKey, self::MAX_FAILED_PER_ACCOUNT_IP)
+            || RateLimiter::tooManyAttempts($accountKey, self::MAX_FAILED_PER_ACCOUNT)) {
+            $retryAfter = max(RateLimiter::availableIn($pairKey), RateLimiter::availableIn($accountKey), 1);
+
+            return ApiError::make(
+                $request,
+                429,
+                'Trop de tentatives de connexion. Réessayez dans '.(int) ceil($retryAfter / 60).' minute(s).',
+                [],
+                'too_many_attempts',
+                ['Retry-After' => $retryAfter]
+            );
+        }
 
         $user = User::where('email', $email)->first();
 
-        // 1. Vérifier si l'utilisateur existe
-        if (!$user) {
-            return $this->buildResponse(
-                success: false,
-                message: "Identifiants de connexion incorrects.",
-                statusCode: 401
-            );
+        // Même coût de calcul que le compte existe ou non (pas d'énumération par la durée).
+        $valid = $user
+            ? Hash::check($password, $user->password)
+            : (Hash::make($password) && false);
+
+        if (! $valid) {
+            RateLimiter::hit($pairKey, self::FAILED_WINDOW_SECONDS);
+            RateLimiter::hit($accountKey, self::ACCOUNT_WINDOW_SECONDS);
+
+            return ApiError::make($request, 401, 'Identifiants de connexion incorrects.', [], 'invalid_credentials');
         }
 
-        // 2. Vérifier si le compte est temporairement verrouillé (Sécurité Symfony d'origine)
+        RateLimiter::clear($pairKey);
+
+        // Les contrôles d'état du compte ne sont révélés qu'à qui détient le bon mot de passe.
+        // Verrou éventuellement posé par la connexion web (LoginController, périmètre a01).
         if ($user->is_locked && $user->locked_until && Carbon::now()->lessThan($user->locked_until)) {
-            $diffMinutes = Carbon::now()->diffInMinutes($user->locked_until) + 1;
-            return $this->buildResponse(
-                success: false,
-                message: "Ce compte est verrouillé en raison de tentatives de connexion infructueuses excessives. Veuillez réessayer dans {$diffMinutes} minute(s).",
-                statusCode: 403
+            return ApiError::make(
+                $request,
+                403,
+                'Ce compte est temporairement verrouillé. Veuillez réessayer plus tard ou contacter votre administrateur.',
+                [],
+                'account_locked'
             );
         }
 
-        // 3. Vérifier si le mot de passe est correct
-        if (!Hash::check($password, $user->password)) {
-            
-            // Incrémenter les tentatives infructueuses (Règle d'or de sécurité de l'application)
-            $user->login_attempts = ($user->login_attempts ?? 0) + 1;
-
-            if ($user->login_attempts >= 5) {
-                $user->is_locked = true;
-                $user->locked_until = Carbon::now()->addMinutes(15); // Verrouillage de 15 minutes
-                $user->login_attempts = 0; // Réinitialisation du compteur pour le déverrouillage futur
-                $user->save();
-
-                return $this->buildResponse(
-                    success: false,
-                    message: "Le compte a été verrouillé pour 15 minutes suite à 5 tentatives infructueuses.",
-                    statusCode: 403
-                );
-            }
-
-            $user->save();
-
-            $attemptsLeft = 5 - $user->login_attempts;
-            return $this->buildResponse(
-                success: false,
-                message: "Mot de passe incorrect. Il vous reste {$attemptsLeft} tentative(s) avant le verrouillage du compte.",
-                statusCode: 401
-            );
-        }
-
-        // 4. Vérifier si le compte est actif
-        if (!$user->is_active || $user->status !== 'active') {
-            return $this->buildResponse(
-                success: false,
-                message: "Votre compte utilisateur est suspendu ou inactif. Veuillez contacter votre administrateur.",
-                statusCode: 403
+        if (! $user->is_active || $user->status !== 'active') {
+            return ApiError::make(
+                $request,
+                403,
+                'Votre compte utilisateur est suspendu ou inactif. Veuillez contacter votre administrateur.',
+                [],
+                'account_inactive'
             );
         }
 
