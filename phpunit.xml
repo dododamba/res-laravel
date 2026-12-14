@@ -25,7 +25,8 @@
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="CACHE_STORE" value="array"/>
         <env name="DB_CONNECTION" value="sqlite"/>
-        <env name="DB_DATABASE" value="storage/testing.sqlite"/>
+        <!-- QA-006 : une base SQLite par processus ({pid} remplacé par tests/bootstrap.php, fichier supprimé en fin de processus). Une valeur DB_DATABASE fournie par l environnement prime. -->
+        <env name="DB_DATABASE" value="storage/framework/testing/phpunit-{pid}.sqlite"/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
