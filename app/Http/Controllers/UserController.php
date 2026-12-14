@@ -73,6 +73,9 @@ class UserController extends Controller
             'roles.*' => 'exists:roles,id',
         ]);
 
+        // SEC-023 (= SEC-011 côté web) : seul un super-admin attribue ROLE_SUPER_ADMIN.
+        Gate::authorize('admin.assign-roles', [$request->input('roles', [])]);
+
         $user = DB::transaction(function () use ($request) {
             $user = User::create([
                 'email' => $request->input('email'),
@@ -114,6 +117,7 @@ class UserController extends Controller
     public function edit(User $user)
     {
         Gate::authorize('can', 'USER_MANAGE');
+        Gate::authorize('admin.manage-user', [$user]); // SEC-023
 
         $roles = Role::orderBy('name')->get();
 
@@ -138,6 +142,10 @@ class UserController extends Controller
             'roles' => 'required|array',
             'roles.*' => 'exists:roles,id',
         ]);
+
+        // SEC-023 (= SEC-011 côté web) : garde hiérarchique sur le compte cible et les rôles.
+        Gate::authorize('admin.manage-user', [$user]);
+        Gate::authorize('admin.assign-roles', [$request->input('roles', []), $user]);
 
         DB::transaction(function () use ($request, $user) {
             
@@ -183,6 +191,10 @@ class UserController extends Controller
 
         $overrides = $request->input('overrides', []);
 
+        // SEC-023 (= SEC-011 côté web) : ni ses propres permissions, ni celles d'un super-admin,
+        // ni une permission que l'administrateur ne détient pas.
+        Gate::authorize('admin.manage-permissions', [$user, $overrides]);
+
         DB::transaction(function () use ($user, $overrides) {
             
             // Vider les surcharges existantes de l'utilisateur
@@ -209,6 +221,8 @@ class UserController extends Controller
     public function destroy(User $user)
     {
         Gate::authorize('can', 'USER_MANAGE');
+
+        Gate::authorize('admin.manage-user', [$user]); // SEC-023
 
         if ($user->id === auth()->id()) {
             return back()->with('error', "Impossible de supprimer votre propre compte utilisateur en cours d'utilisation !");

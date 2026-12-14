@@ -6,7 +6,9 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
+use Laravel\Sanctum\PersonalAccessToken;
 use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable
@@ -71,6 +73,24 @@ class User extends Authenticatable
             if (empty($user->slug)) {
                 $user->slug = 'uuid-' . Str::random(10);
             }
+        });
+
+        // SEC-023 : un changement de mot de passe (profil, administration API ou web, commande)
+        // révoque tous les jetons Sanctum du compte, sauf le jeton avec lequel l'utilisateur
+        // vient lui-même de changer son mot de passe (il reste connecté sur cet appareil).
+        static::updated(function (User $user) {
+            if (! $user->wasChanged('password')) {
+                return;
+            }
+
+            $actor = Auth::user();
+            $current = ($actor instanceof self && $actor->is($user) && method_exists($actor, 'currentAccessToken'))
+                ? $actor->currentAccessToken()
+                : null;
+
+            $user->tokens()
+                ->when($current instanceof PersonalAccessToken, fn ($q) => $q->whereKeyNot($current->getKey()))
+                ->delete();
         });
     }
 

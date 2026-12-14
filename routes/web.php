@@ -22,7 +22,8 @@ use App\Http\Controllers\Parameters\TypeBatimentController;
 // 1. Routes d'authentification Web publiques
 Route::middleware('guest')->group(function () {
     Route::get('/login', [App\Http\Controllers\Auth\LoginController::class, 'showLoginForm'])->name('login');
-    Route::post('/login', [App\Http\Controllers\Auth\LoginController::class, 'login']);
+    // SEC-023 : 20 tentatives/minute par IP (les échecs par compte sont limités dans LoginController).
+    Route::post('/login', [App\Http\Controllers\Auth\LoginController::class, 'login'])->middleware('throttle:20,1');
 });
 
 // 2. Espace d'administration Web sécurisé (Session-based)

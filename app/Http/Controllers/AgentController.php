@@ -91,6 +91,9 @@ class AgentController extends Controller
             'observations' => 'nullable|string',
         ]);
 
+        // SEC-023 (= SEC-011 côté web) : la fonction SUPER_ADMIN donne ROLE_SUPER_ADMIN au compte.
+        Gate::authorize('admin.assign-fonction', [$request->input('fonction_id')]);
+
         // SEC-012 : mot de passe initial aléatoire, communiqué une seule fois à l'administrateur créateur.
         $initialPassword = $accountService->generateInitialPassword();
 
@@ -189,6 +192,13 @@ class AgentController extends Controller
             'observations' => 'nullable|string',
         ]);
 
+        // SEC-023 (= SEC-011 côté web) : garde hiérarchique sur le compte lié.
+        if ($agent->user) {
+            Gate::authorize('admin.manage-user', [$agent->user]);
+        }
+        // SEC-023 (= SEC-011 côté web) : la fonction SUPER_ADMIN donne ROLE_SUPER_ADMIN au compte.
+        Gate::authorize('admin.assign-fonction', [$request->input('fonction_id')]);
+
         DB::transaction(function () use ($request, $agent) {
             
             // 1. Mise à jour de la personne civile
@@ -238,6 +248,10 @@ class AgentController extends Controller
     public function destroy(Agent $agent)
     {
         Gate::authorize('can', 'USER_MANAGE');
+
+        if ($agent->user) {
+            Gate::authorize('admin.manage-user', [$agent->user]); // SEC-023
+        }
 
         DB::transaction(function () use ($agent) {
             

@@ -7,10 +7,23 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Carbon\Carbon;
 
 class LoginController extends Controller
 {
+    /** Seuils identiques à l'API (AuthApiController, SEC-010). */
+    private const MAX_FAILED_PER_ACCOUNT_IP = 5;
+
+    private const FAILED_WINDOW_SECONDS = 900;
+
+    private const MAX_FAILED_PER_ACCOUNT = 50;
+
+    private const ACCOUNT_WINDOW_SECONDS = 3600;
+
+    private const FAILED_MESSAGE = 'Ces identifiants ne correspondent pas à nos enregistrements.';
+
     /**
      * Affiche le formulaire de connexion.
      */
@@ -29,54 +42,53 @@ class LoginController extends Controller
             'password' => 'required|string',
         ]);
 
-        $email = $request->input('email');
-        $password = $request->input('password');
+        $email = (string) $request->input('email');
+        $password = (string) $request->input('password');
+
+        // SEC-023 : aligné sur l'API (SEC-010). Les échecs sont limités par RateLimiter
+        // (identifiant+IP, puis identifiant seul) au lieu d'un verrou persistant que n'importe
+        // qui pouvait déclencher ; message d'échec unique, sans compteur de tentatives.
+        $identity = sha1(Str::lower(trim($email)));
+        $pairKey = 'web-login-fail:'.$identity.'|'.$request->ip();
+        $accountKey = 'web-login-fail-account:'.$identity;
+
+        if (RateLimiter::tooManyAttempts($pairKey, self::MAX_FAILED_PER_ACCOUNT_IP)
+            || RateLimiter::tooManyAttempts($accountKey, self::MAX_FAILED_PER_ACCOUNT)) {
+            $retryAfter = max(RateLimiter::availableIn($pairKey), RateLimiter::availableIn($accountKey), 1);
+
+            return back()->withInput($request->only('email'))->withErrors([
+                'email' => 'Trop de tentatives de connexion. Réessayez dans '.(int) ceil($retryAfter / 60).' minute(s).',
+            ]);
+        }
 
         $user = User::where('email', $email)->first();
 
-        // 1. Vérifier si l'utilisateur existe en base
-        if (!$user) {
-            return back()->withInput()->withErrors([
-                'email' => 'Ces identifiants ne correspondent pas à nos enregistrements.',
+        // Même coût de calcul que le compte existe ou non (pas d'énumération par la durée).
+        $valid = $user
+            ? Hash::check($password, $user->password)
+            : (Hash::make($password) && false);
+
+        if (! $valid) {
+            RateLimiter::hit($pairKey, self::FAILED_WINDOW_SECONDS);
+            RateLimiter::hit($accountKey, self::ACCOUNT_WINDOW_SECONDS);
+
+            return back()->withInput($request->only('email'))->withErrors([
+                'email' => self::FAILED_MESSAGE,
             ]);
         }
 
-        // 2. Vérifier si le compte est temporairement verrouillé (Anti-BruteForce Symfony d'origine)
+        RateLimiter::clear($pairKey);
+
+        // L'état du compte n'est révélé qu'à qui détient le bon mot de passe.
+        // Un verrou posé avant ce correctif reste honoré jusqu'à son expiration.
         if ($user->is_locked && $user->locked_until && Carbon::now()->lessThan($user->locked_until)) {
-            $diffMinutes = Carbon::now()->diffInMinutes($user->locked_until) + 1;
-            return back()->withErrors([
-                'email' => "Ce compte est temporairement verrouillé suite à de nombreuses tentatives de connexion infructueuses. Veuillez réessayer dans {$diffMinutes} minute(s).",
+            return back()->withInput($request->only('email'))->withErrors([
+                'email' => 'Ce compte est temporairement verrouillé. Veuillez réessayer plus tard ou contacter votre administrateur.',
             ]);
         }
 
-        // 3. Vérifier si le mot de passe est correct
-        if (!Hash::check($password, $user->password)) {
-            
-            // Incrémenter le compteur de tentatives infructueuses (Règle d'or de sécurité)
-            $user->login_attempts = ($user->login_attempts ?? 0) + 1;
-
-            if ($user->login_attempts >= 5) {
-                $user->is_locked = true;
-                $user->locked_until = Carbon::now()->addMinutes(15); // Verrouillage temporaire de 15 min
-                $user->login_attempts = 0; // Réinitialisation du compteur pour le prochain déverrouillage
-                $user->save();
-
-                return back()->withErrors([
-                    'email' => 'Ce compte a été verrouillé pour 15 minutes suite à 5 tentatives de connexion infructueuses.',
-                ]);
-            }
-
-            $user->save();
-
-            $attemptsLeft = 5 - $user->login_attempts;
-            return back()->withInput()->withErrors([
-                'password' => "Mot de passe incorrect. Il vous reste {$attemptsLeft} tentative(s) avant le verrouillage temporaire du compte.",
-            ]);
-        }
-
-        // 4. Vérifier si le compte est actif (Sécurité d'activité d'agent)
         if (!$user->is_active || $user->status !== 'active') {
-            return back()->withErrors([
+            return back()->withInput($request->only('email'))->withErrors([
                 'email' => 'Votre compte d\'accès est inactif ou suspendu. Veuillez contacter votre administrateur.',
             ]);
         }
