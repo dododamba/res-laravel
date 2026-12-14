@@ -14,7 +14,8 @@ use Illuminate\Support\Facades\Log;
  * [BE-019 / BE-020 / DEC-044] Action administrateur « Créer les créances de l'exercice ».
  *
  * POST /fiscalite/creances-annuelles (session web, CSRF), champ `annee_fiscale` (entier).
- * Autorisation : TaxePolicy::create (administrateurs ROLE_ADMIN / ROLE_SUPER_ADMIN), à relire par a03.
+ * Autorisation : TaxePolicy::assessFiscalYear (capacité dédiée, SEC-028 ; administrateurs ROLE_ADMIN /
+ * ROLE_SUPER_ADMIN). Route limitée à 6 requêtes par minute (throttle:6,1).
  * Réponse : redirection arrière avec message flash `success` et `creances_annuelles` (résumé) ; JSON si
  * la requête l'accepte (Accept: application/json). Erreur de saisie : 422 / redirection avec erreurs.
  */
@@ -24,7 +25,7 @@ class FiscalYearAssessmentController extends Controller
 
     public function store(Request $request): RedirectResponse|JsonResponse
     {
-        Gate::authorize('create', Taxe::class);
+        Gate::authorize('assessFiscalYear', Taxe::class);
 
         $data = $request->validate([
             'annee_fiscale' => ['required', 'integer'],

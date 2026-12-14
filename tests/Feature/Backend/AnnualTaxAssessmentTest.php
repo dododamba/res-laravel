@@ -2,7 +2,9 @@
 
 namespace Tests\Feature\Backend;
 
+use App\Enums\OperateurStatut;
 use App\Enums\TaxeStatut;
+use App\Models\Exoneration;
 use App\Models\Operateur;
 use App\Models\Taxe;
 use App\Models\TaxeOperateur;
@@ -11,6 +13,7 @@ use App\Services\AnnualTaxAssessmentService;
 use Carbon\Carbon;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Tests\Feature\Security\Concerns\CreatesSecurityActors;
@@ -19,6 +22,8 @@ use Tests\TestCase;
 /**
  * BE-019 / BE-020 / DEC-044 : création MANUELLE, par un administrateur, des créances de l'exercice N+1.
  * Idempotente, ne modifie aucune créance existante ni aucun autre exercice, refuse un exercice passé.
+ * DEC-051 : opérateurs brouillon/rejetés exclus ; taxes non annuelles exclues ; créance supprimée non
+ * recréée ; exonérations non reconduites.
  */
 class AnnualTaxAssessmentTest extends TestCase
 {
@@ -61,18 +66,19 @@ class AnnualTaxAssessmentTest extends TestCase
         parent::tearDown();
     }
 
-    private function taxe(string $code, int $montant, int $ordre, bool $actif = true): Taxe
+    private function taxe(string $code, int $montant, int $ordre, bool $actif = true, string $periodicite = 'annuelle'): Taxe
     {
         return Taxe::create([
             'id' => (string) Str::uuid(), 'uuid' => (string) Str::uuid(), 'code' => $code, 'nom' => 'TEST_'.$code,
-            'montant' => $montant, 'mode_calcul' => 'fixe', 'periodicite' => 'annuelle', 'actif' => $actif, 'ordre' => $ordre,
+            'montant' => $montant, 'mode_calcul' => 'fixe', 'periodicite' => $periodicite, 'actif' => $actif, 'ordre' => $ordre,
         ]);
     }
 
-    private function operateur(string $nom): Operateur
+    private function operateur(string $nom, OperateurStatut $statut = OperateurStatut::VALIDE): Operateur
     {
         return Operateur::create([
             'id' => (string) Str::uuid(), 'uuid' => (string) Str::uuid(), 'nom_commercial' => $nom, 'effectif_total' => 1,
+            'statut' => $statut,
         ]);
     }
 
@@ -200,6 +206,17 @@ class AnnualTaxAssessmentTest extends TestCase
         $this->assertContains('web', $middleware, 'groupe web : session + VerifyCsrfToken');
         $this->assertContains('auth', $middleware);
         $this->assertContains('account.active.web', $middleware);
+        $this->assertContains('throttle:6,1', $middleware);
+    }
+
+    public function test_limitation_a_six_lancements_par_minute(): void
+    {
+        for ($i = 1; $i <= 6; $i++) {
+            $this->actingAs($this->admin)->postJson(self::URL, ['annee_fiscale' => 2027])->assertOk();
+        }
+        $this->actingAs($this->admin)->postJson(self::URL, ['annee_fiscale' => 2027])->assertStatus(429);
+        // Contrôle : les six premiers lancements ont produit les 5 créances, sans doublon.
+        $this->assertSame(5, TaxeOperateur::count());
     }
 
     public function test_aucune_tache_planifiee_ne_cree_de_creances(): void
@@ -210,5 +227,120 @@ class AnnualTaxAssessmentTest extends TestCase
             $this->assertStringNotContainsString('creances', (string) $event->command.$event->description);
         }
         $this->assertSame(0, TaxeOperateur::count());
+    }
+
+    /** DEC-051 (a) : brouillon et rejeté exclus ; soumis, contrôlé, validé traités (contrôle négatif). */
+    public function test_operateurs_brouillon_et_rejetes_exclus(): void
+    {
+        $brouillon = $this->operateur('TEST_Brouillon', OperateurStatut::BROUILLON);
+        $rejete = $this->operateur('TEST_Rejete', OperateurStatut::REJETE);
+        $soumis = $this->operateur('TEST_Soumis', OperateurStatut::SOUMIS);
+        $controle = $this->operateur('TEST_Controle', OperateurStatut::CONTROLE);
+        $inconnu = $this->operateur('TEST_Inconnu');
+        DB::table('operateurs')->where('id', $inconnu->id)->update(['statut' => 'TEST_hors_enum']);
+        $this->operateur('TEST_Brouillon archive', OperateurStatut::BROUILLON)->delete();
+
+        $this->actingAs($this->admin)->postJson(self::URL, ['annee_fiscale' => 2027])
+            ->assertOk()
+            ->assertJsonPath('resume.operateurs_examines', 4) // boutique, bar (validés), soumis, contrôlé
+            ->assertJsonPath('resume.creees', 9) // 2 + 3 + 2 + 2
+            ->assertJsonPath('resume.ignorees.'.AnnualTaxAssessmentService::IGNORE_OPERATEUR_BROUILLON, 1)
+            ->assertJsonPath('resume.ignorees.'.AnnualTaxAssessmentService::IGNORE_OPERATEUR_REJETE, 1)
+            ->assertJsonPath('resume.ignorees.'.AnnualTaxAssessmentService::IGNORE_OPERATEUR_STATUT_INCONNU, 1)
+            ->assertJsonPath('resume.ignorees.'.AnnualTaxAssessmentService::IGNORE_OPERATEUR_ARCHIVE, 2);
+
+        foreach ([$brouillon, $rejete, $inconnu] as $exclu) {
+            $this->assertSame(0, TaxeOperateur::where('operateur_id', $exclu->id)->count(), $exclu->nom_commercial);
+        }
+        foreach ([$soumis, $controle, $this->boutique] as $traite) {
+            $this->assertSame(2, TaxeOperateur::where('operateur_id', $traite->id)->where('annee_fiscale', 2027)->count(), $traite->nom_commercial);
+        }
+    }
+
+    /** DEC-051 (c) : seules les taxes annuelles sont créées (PAT-COMM reste annuelle : contrôle négatif). */
+    public function test_taxes_non_annuelles_exclues(): void
+    {
+        Taxe::where('code', 'TAX-SALU')->update(['periodicite' => 'mensuelle']);
+        Taxe::where('code', 'LIC-BOIS')->update(['periodicite' => 'ponctuelle']);
+        $this->taxe('PUB-ENSI', 20000, 5, true, 'trimestrielle');
+
+        $this->actingAs($this->admin)->postJson(self::URL, ['annee_fiscale' => 2027])
+            ->assertOk()
+            ->assertJsonPath('resume.taxes_actives', 4)
+            ->assertJsonPath('resume.creees', 2)
+            ->assertJsonPath('resume.ignorees.'.AnnualTaxAssessmentService::IGNORE_TAXES_NON_ANNUELLES, 3)
+            ->assertJsonPath('resume.ignorees.'.AnnualTaxAssessmentService::IGNORE_TAXES_PERIODICITE_INCONNUE, 0);
+
+        $this->assertSame([$this->patente->id], TaxeOperateur::where('annee_fiscale', 2027)->distinct()->pluck('taxe_id')->all());
+    }
+
+    /** DEC-051 (c) : périodicité vide ou hors énumération : pas d'hypothèse « annuelle », comptée à part. */
+    public function test_taxe_de_periodicite_inconnue_non_creee_et_comptee_a_part(): void
+    {
+        DB::table('taxes')->where('code', 'TAX-SALU')->update(['periodicite' => 'TEST_semestrielle']);
+        DB::table('taxes')->where('code', 'LIC-BOIS')->update(['periodicite' => '']);
+
+        $this->actingAs($this->admin)->postJson(self::URL, ['annee_fiscale' => 2027])
+            ->assertOk()
+            ->assertJsonPath('resume.creees', 2)
+            ->assertJsonPath('resume.ignorees.'.AnnualTaxAssessmentService::IGNORE_TAXES_PERIODICITE_INCONNUE, 2)
+            ->assertJsonPath('resume.ignorees.'.AnnualTaxAssessmentService::IGNORE_TAXES_NON_ANNUELLES, 0);
+
+        $this->assertSame([$this->patente->id], TaxeOperateur::where('annee_fiscale', 2027)->distinct()->pluck('taxe_id')->all());
+    }
+
+    /** DEC-051 (c) : aucune taxe annuelle active : rien n'est créé, le résumé reste complet. */
+    public function test_aucune_taxe_annuelle_rien_n_est_cree(): void
+    {
+        Taxe::query()->update(['periodicite' => 'mensuelle']);
+
+        $this->actingAs($this->admin)->postJson(self::URL, ['annee_fiscale' => 2027])
+            ->assertOk()
+            ->assertJsonPath('resume.creees', 0)
+            ->assertJsonPath('resume.ignorees.'.AnnualTaxAssessmentService::IGNORE_TAXES_NON_ANNUELLES, 3);
+
+        $this->assertSame(0, TaxeOperateur::count());
+    }
+
+    /** DEC-051 (b) : une créance supprimée reste supprimée ; les autres créances de l'exercice sont créées. */
+    public function test_creance_supprimee_n_est_ni_recreee_ni_restauree(): void
+    {
+        $supprimee = $this->creance($this->bar, 2027, 50000);
+        $supprimee->delete();
+
+        $this->actingAs($this->admin)->postJson(self::URL, ['annee_fiscale' => 2027])->assertOk()
+            ->assertJsonPath('resume.ignorees.'.AnnualTaxAssessmentService::IGNORE_CREANCE_SUPPRIMEE, 1);
+        $this->actingAs($this->admin)->postJson(self::URL, ['annee_fiscale' => 2027])->assertOk()
+            ->assertJsonPath('resume.creees', 0)
+            ->assertJsonPath('resume.ignorees.'.AnnualTaxAssessmentService::IGNORE_CREANCE_SUPPRIMEE, 1);
+
+        $this->assertTrue(TaxeOperateur::withTrashed()->find($supprimee->id)->trashed(), 'pas de restauration');
+        $this->assertSame(1, TaxeOperateur::withTrashed()->where('operateur_id', $this->bar->id)->where('taxe_id', $this->patente->id)->where('annee_fiscale', 2027)->count());
+        // Contrôle négatif : la même taxe est bien créée pour l'opérateur sans créance supprimée.
+        $this->assertSame(1, TaxeOperateur::where('operateur_id', $this->boutique->id)->where('taxe_id', $this->patente->id)->where('annee_fiscale', 2027)->count());
+    }
+
+    /** DEC-051 (d) : l'exonération de l'exercice précédent n'est pas reconduite : créance N+1 pleine. */
+    public function test_exoneration_de_l_exercice_precedent_non_reconduite(): void
+    {
+        $exoneree = $this->creance($this->boutique, 2026, 50000);
+        Exoneration::create([
+            'taxe_operateur_id' => $exoneree->id, 'motif' => 'TEST_exoneration totale', 'autorite' => 'TEST_Maire',
+            'date_exoneration' => Carbon::create(2026, 3, 1), 'montant_exonere' => 50000,
+        ]);
+        $exoneree->forceFill(['statut' => TaxeStatut::EXONERE, 'reste_a_payer' => 0])->saveQuietly();
+
+        $this->actingAs($this->admin)->postJson(self::URL, ['annee_fiscale' => 2027])->assertOk();
+
+        $n1 = TaxeOperateur::where('operateur_id', $this->boutique->id)->where('taxe_id', $this->patente->id)
+            ->where('annee_fiscale', 2027)->sole();
+        $this->assertSame(50000.0, (float) $n1->montant_attendu);
+        $this->assertSame(50000.0, (float) $n1->reste_a_payer);
+        $this->assertSame(TaxeStatut::A_PAYER, $n1->statut);
+        $this->assertSame(0, $n1->exonerations()->count());
+        // Contrôle : l'exonération 2026 est intacte.
+        $exoneree->refresh();
+        $this->assertSame(TaxeStatut::EXONERE, $exoneree->statut);
+        $this->assertSame(1, $exoneree->exonerations()->count());
     }
 }
