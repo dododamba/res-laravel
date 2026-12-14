@@ -25,9 +25,9 @@
 #   CENSUS_RELOAD_CMD   commande de rechargement de PHP-FPM (vide = à faire à la main : OPcache)
 #   CENSUS_PHP          binaire PHP (défaut : php) ; CENSUS_COMPOSER (défaut : composer)
 #
-# Le script s'arrête à la première erreur. Tant que le lien « current » n'a pas basculé
-# (étape 8), l'ancienne version reste en place : il suffit de lancer `php artisan up` dedans.
-# Après la bascule : deploy/rollback.sh (voir ROLLBACK.md).
+# Ordre : extraction, dépendances, contrôle de configuration (service intact) ; puis maintenance,
+# sauvegarde, migrations, caches, bascule, remise en service. Le script s'arrête à la première
+# erreur et indique l'état du service. Après la bascule : deploy/rollback.sh (voir ROLLBACK.md).
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib.sh
@@ -41,6 +41,24 @@ ARCHIVE="$1"
 PHP="${CENSUS_PHP:-php}"
 COMPOSER="${CENSUS_COMPOSER:-composer}"
 need "$PHP"; need "$COMPOSER"; need tar
+
+EN_MAINTENANCE=0
+BASCULE=0
+# En cas d'arrêt sur erreur : dire clairement dans quel état se trouve le service.
+on_exit() {
+    local code=$?
+    [ "$code" -eq 0 ] && return
+    if [ "$BASCULE" = "1" ]; then
+        log "ÉCHEC après la bascule : la NOUVELLE version est en place. Voir ROLLBACK.md (deploy/rollback.sh)."
+    elif [ "$EN_MAINTENANCE" = "1" ]; then
+        log "ÉCHEC avant la bascule : l'ANCIENNE version est toujours en place, EN MAINTENANCE."
+        log "Si aucune migration n'a été appliquée (php artisan migrate:status) : cd $CENSUS_BASE/current && php artisan up"
+        log "Si des migrations ont été appliquées : voir ROLLBACK.md avant de remettre en service."
+    else
+        log "ÉCHEC avant la mise en maintenance : le service n'a pas été touché."
+    fi
+}
+trap on_exit EXIT
 
 SHARED="$CENSUS_BASE/shared"
 TS="$(date '+%Y%m%d_%H%M%S')"
@@ -73,16 +91,16 @@ log "3. Dépendances PHP (sans paquets de développement, versions de composer.l
 log "4. Contrôle de la configuration de production"
 ( cd "$REL" && "$PHP" deploy/check-production-config.php ) || die "configuration de production non conforme (voir les lignes KO)"
 
-log "5. Sauvegarde préalable"
+log "5. Mise en maintenance de la version en service (avant la sauvegarde : aucune écriture ne lui échappe)"
+if [ -e "$CURRENT/artisan" ]; then ( cd "$CURRENT" && "$PHP" artisan down --retry=60 --no-ansi ) ; EN_MAINTENANCE=1 ; fi
+
+log "6. Sauvegarde préalable"
 if [ "${CENSUS_SKIP_BACKUP:-0}" = "1" ]; then
     log "   CENSUS_SKIP_BACKUP=1 : AUCUNE sauvegarde (réservé à la première installation sur base vide)"
 else
     CENSUS_APP_DIR="${CURRENT}" ; [ -e "$CURRENT" ] || CENSUS_APP_DIR=""
     CENSUS_APP_DIR="$CENSUS_APP_DIR" bash "$HERE/backup.sh" || die "sauvegarde en échec : déploiement interrompu"
 fi
-
-log "6. Mise en maintenance de la version en service"
-if [ -e "$CURRENT/artisan" ]; then ( cd "$CURRENT" && "$PHP" artisan down --retry=60 ) ; fi
 
 log "7. Migrations, caches, lien de stockage (dans la nouvelle version)"
 (
@@ -96,10 +114,12 @@ log "7. Migrations, caches, lien de stockage (dans la nouvelle version)"
 )
 
 log "8. Bascule du lien « current » (atomique)"
-PREVIOUS="$(readlink -f "$CURRENT" 2>/dev/null || true)"
+PREVIOUS=""
+if [ -L "$CURRENT" ]; then PREVIOUS="$(readlink -f "$CURRENT")"; fi
 ln -s "$REL" "$CENSUS_BASE/current.new"
 mv -T "$CENSUS_BASE/current.new" "$CURRENT"
-[ -n "$PREVIOUS" ] && echo "$PREVIOUS" > "$CENSUS_BASE/previous_release"
+BASCULE=1
+if [ -n "$PREVIOUS" ]; then echo "$PREVIOUS" > "$CENSUS_BASE/previous_release"; fi
 
 log "9. Rechargement de PHP-FPM (OPcache) et remise en service"
 if [ -n "${CENSUS_RELOAD_CMD:-}" ]; then
