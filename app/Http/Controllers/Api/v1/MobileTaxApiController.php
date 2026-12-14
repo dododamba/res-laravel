@@ -133,7 +133,7 @@ class MobileTaxApiController extends Controller
             }
         }
 
-        $paiement = $this->taxPaymentService->recordMobilePayment($validated);
+        $paiement = $this->taxPaymentService->recordMobilePayment($validated, $request->user()); // SEC-005 : encaisseur = jeton
         $paiement->load(['taxeOperateur.taxe', 'taxeOperateur.operateur']);
 
         return $this->buildResponse(
@@ -176,7 +176,7 @@ class MobileTaxApiController extends Controller
         ]);
 
         $userId = auth()->check() ? auth()->id() : null;
-        $result = $this->taxPaymentService->processBatch($validated['payments'], $userId);
+        $result = $this->taxPaymentService->processBatch($validated['payments'], $userId, $request->user()); // SEC-005 : zone + agent du jeton
 
         return $this->buildResponse(
             success: true,

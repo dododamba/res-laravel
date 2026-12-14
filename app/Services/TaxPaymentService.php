@@ -3,13 +3,15 @@
 namespace App\Services;
 
 use App\Enums\TaxeStatut;
-use App\Models\Agent;
 use App\Models\AuditLog;
 use App\Models\HistoriquePaiement;
 use App\Models\Operateur;
 use App\Models\PaiementTaxe;
 use App\Models\Taxe;
 use App\Models\TaxeOperateur;
+use App\Models\User;
+use App\Services\Authorization\RecordWriteAuthorization;
+use App\Services\Authorization\WriteDeniedException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -28,19 +30,28 @@ class TaxPaymentService
 {
     public function __construct(
         protected TaxCalculationService $calculationService,
-        protected TaxAssignmentService $assignmentService
+        protected TaxAssignmentService $assignmentService,
+        protected RecordWriteAuthorization $writeAuthorization
     ) {}
 
     /**
      * Enregistre un paiement mobile avec idempotence, validation d'affectation et traçabilité GPS.
      *
+     * SEC-005 : l'encaisseur est TOUJOURS l'utilisateur authentifié ($actor, à défaut auth()) ;
+     * `agent_id` éventuellement transmis par le client est ignoré. L'opérateur doit être dans le
+     * périmètre de l'encaisseur (RecordWriteAuthorization::canCollectFor), sinon 403 forbidden.
+     *
      * @param  array  $data  Données validées transmises par l'API
      *
      * @throws ValidationException
+     * @throws WriteDeniedException
      */
-    public function recordMobilePayment(array $data): PaiementTaxe
+    public function recordMobilePayment(array $data, ?User $actor = null): PaiementTaxe
     {
-        return DB::transaction(function () use ($data) {
+        $actor ??= auth()->user();
+        unset($data['agent_id']);
+
+        return DB::transaction(function () use ($data, $actor) {
 
             // ─── Idempotence : rejeu sans doublon ────────────────────────────
             $clientUuid = $data['uuid'] ?? null;
@@ -69,6 +80,9 @@ class TaxPaymentService
                     ->first();
 
                 if ($operateur) {
+                    // SEC-005 : contrôle de zone AVANT toute auto-affectation de taxe.
+                    $this->writeAuthorization->canCollectFor($actor, $operateur)->throwIfDenied();
+
                     $taxeSearch = $data['taxe_code'] ?? $data['selected_tax_type_id'] ?? $data['taxe_nom'] ?? null;
                     $taxe = null;
                     if ($taxeSearch) {
@@ -106,14 +120,11 @@ class TaxPaymentService
                 ]);
             }
 
-            // ─── Validation de l'agent et de l'affectation ───────────────────
-            $agent = null;
-            if (! empty($data['agent_id'])) {
-                $agent = Agent::with('affectationsActives')->find($data['agent_id']);
-                if ($agent) {
-                    $this->validateAgentAssignment($agent, $taxeOp->operateur);
-                }
-            }
+            // ─── Zone de l'encaisseur (SEC-005) ──────────────────────────────
+            // Périmètre = affectations actives (statut + dates) ; affectation au carré → ce carré,
+            // au quartier → tout le quartier. Administrateurs : sans restriction.
+            $this->writeAuthorization->canCollectFor($actor, $taxeOp->operateur)->throwIfDenied();
+            $agent = $actor?->agent;
 
             // ─── Validation du montant côté serveur ──────────────────────────
             $montant = (float) ($data['montant'] ?? 0);
@@ -160,8 +171,8 @@ class TaxPaymentService
                 'mode_paiement' => $data['mode_paiement'] ?? 'Espèces',
                 'reference' => $data['reference'] ?? null,
                 'numero_recu' => $numeroRecu,
-                'agent_id' => $data['agent_id'] ?? null,
-                'user_id' => $data['user_id'] ?? (auth()->check() ? auth()->id() : null),
+                'agent_id' => $agent?->id, // SEC-005 : agent du jeton, jamais celui du client
+                'user_id' => $actor?->getKey() ?? $data['user_id'] ?? null,
                 'observation' => $data['observation'] ?? null,
                 'signature_agent' => $data['signature_agent'] ?? null,
                 'signature_client' => $data['signature_client'] ?? null,
@@ -258,8 +269,9 @@ class TaxPaymentService
      * @param  array  $payments  Tableau de données de paiements
      * @return array ['synced' => [...], 'errors' => [...]]
      */
-    public function processBatch(array $payments, ?string $userId = null): array
+    public function processBatch(array $payments, ?string $userId = null, ?User $actor = null): array
     {
+        $actor ??= auth()->user();
         $synced = [];
         $errors = [];
 
@@ -268,7 +280,7 @@ class TaxPaymentService
                 if ($userId) {
                     $paymentData['user_id'] = $userId;
                 }
-                $paiement = $this->recordMobilePayment($paymentData);
+                $paiement = $this->recordMobilePayment($paymentData, $actor);
                 $synced[] = [
                     'uuid' => $paiement->uuid,
                     'numero_recu' => $paiement->numero_recu,
@@ -281,8 +293,14 @@ class TaxPaymentService
                 ]);
                 $errors[] = [
                     'uuid' => $paymentData['uuid'] ?? null,
-                    // BE-007 : message métier (validation) seulement, jamais de SQL ni de trace.
-                    'message' => $e instanceof ValidationException
+                    // Contrat §3.10 : code machine par paiement (SEC-005).
+                    'code' => match (true) {
+                        $e instanceof WriteDeniedException => $e->decision->apiCode(),
+                        $e instanceof ValidationException => 'validation_failed',
+                        default => 'server_error',
+                    },
+                    // BE-007 : message métier (validation, périmètre) seulement, jamais de SQL ni de trace.
+                    'message' => $e instanceof ValidationException || $e instanceof WriteDeniedException
                         ? $e->getMessage()
                         : 'Erreur technique lors de l\'enregistrement du paiement.',
                 ];
@@ -290,25 +308,5 @@ class TaxPaymentService
         }
 
         return compact('synced', 'errors');
-    }
-
-    /**
-     * Vérifie que l'agent est bien affecté dans la zone géographique de l'opérateur.
-     */
-    private function validateAgentAssignment(Agent $agent, ?Operateur $operateur): void
-    {
-        if (! $operateur) {
-            return;
-        }
-
-        $affectation = $agent->affectationsActives()
-            ->where('quartier_id', $operateur->quartier_id)
-            ->first();
-
-        if (! $affectation) {
-            throw ValidationException::withMessages([
-                'agent_id' => "Vous n'êtes pas affecté dans la zone de cet opérateur (quartier #{$operateur->quartier_id}).",
-            ]);
-        }
     }
 }
