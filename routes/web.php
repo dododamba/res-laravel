@@ -40,7 +40,8 @@ Route::middleware('guest')->group(function () {
 
 // 2. Espace d'administration Web sécurisé (Session-based)
 // SEC-025 : account.active.web réévalue l'état du compte (utilisateur ET agent) à chaque requête.
-Route::middleware(['auth', 'account.active.web', 'middleware' => ThemeLayoutMiddleware::class])->group(function () {
+// SEC-028 : password.changed.web n'ouvre que profil / changement de mot de passe / déconnexion tant que must_change_password.
+Route::middleware(['auth', 'account.active.web', 'password.changed.web', 'middleware' => ThemeLayoutMiddleware::class])->group(function () {
 
     // Déconnexion
     Route::post('/logout', [LoginController::class, 'logout'])->name('logout');

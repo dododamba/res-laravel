@@ -27,6 +27,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'account.active' => \App\Http\Middleware\EnsureAccountIsActive::class,
             'account.active.web' => \App\Http\Middleware\EnsureWebSessionIsActive::class,
             'password.changed' => \App\Http\Middleware\EnsurePasswordIsChanged::class,
+            'password.changed.web' => \App\Http\Middleware\EnsureWebPasswordIsChanged::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
