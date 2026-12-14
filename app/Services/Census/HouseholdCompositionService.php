@@ -14,29 +14,35 @@ use Illuminate\Support\Str;
  *
  * - Les compteurs `nombre_*` et `instruction_*` du ménage sont CALCULÉS PAR LE SERVEUR à partir des
  *   membres (chef compris, DEC-014), jamais repris du corps envoyé par le mobile.
- * - Un compteur dont une donnée de membre manque (sexe, âge, niveau…) vaut NULL : on ne devine pas
- *   (DEC-019). Le total `nombre_personnes` = nombre de membres.
- * - Seuils d'âge et portée des compteurs d'instruction : config/census.php (PROVISOIRES, DEC-015 / DEC-016).
+ * - Un compteur dont une donnée de membre manque (sexe, âge, niveau, handicap…) vaut NULL : on ne
+ *   devine pas (DEC-019). Le total `nombre_personnes` = nombre de membres.
+ * - DEC-045 : (a) le chef compte parmi les jeunes s'il est dans la tranche, jamais parmi les enfants ;
+ *   (b) instruction de tous les membres ; (c) « Préscolaire » → `instruction_prescolaire` ;
+ *   (d) `nombre_handicapes` = somme des membres marqués `est_handicape`.
+ * - Seuils d'âge, portée et table des niveaux : config/census.php (DEC-015 / DEC-016 / DEC-045).
  */
 class HouseholdCompositionService
 {
     public const COUNTERS = [
         'nombre_personnes', 'nombre_hommes', 'nombre_femmes', 'nombre_enfants', 'nombre_jeunes',
-        'nombre_handicapes', 'instruction_aucun', 'instruction_primaire', 'instruction_secondaire',
-        'instruction_superieur',
+        'nombre_handicapes', 'instruction_aucun', 'instruction_prescolaire', 'instruction_primaire',
+        'instruction_secondaire', 'instruction_superieur',
     ];
 
     private const INSTRUCTION_COUNTERS = [
-        'instruction_aucun', 'instruction_primaire', 'instruction_secondaire', 'instruction_superieur',
+        'instruction_aucun', 'instruction_prescolaire', 'instruction_primaire', 'instruction_secondaire',
+        'instruction_superieur',
     ];
 
     /**
-     * Calcule les compteurs du ménage.
+     * Calcule les compteurs du ménage. Aucune valeur de compteur envoyée par le client n'est reprise
+     * (DEC-042), à une exception transitoire près : voir $declaredHandicapes.
      *
      * @param  iterable<array<string, mixed>|MembreMenage>  $members  membres (tableaux normalisés ou modèles), chef compris
-     * @param  int|null  $declaredHandicapes  nombre de personnes handicapées déclaré pour le ménage, utilisé seulement
-     *                                        si l'information n'est pas connue pour chaque membre (le mobile ne la
-     *                                        saisit aujourd'hui qu'au niveau du ménage)
+     * @param  int|null  $declaredHandicapes  nombre déclaré au niveau du ménage (mobile actuel). Utilisé SEULEMENT si
+     *                                        `census.menage.handicap_repli_declare` est vrai ET qu'aucun membre ne porte
+     *                                        l'information `est_handicape` (fiche saisie avant la saisie par membre,
+     *                                        DEC-047 lot 3). Dès qu'un membre la porte, seule la somme des membres compte.
      * @return array<string, int|null> colonne => valeur (NULL = inconnu)
      */
     public function computeCounters(iterable $members, ?int $declaredHandicapes = null): array
@@ -45,7 +51,7 @@ class HouseholdCompositionService
         $counters = array_fill_keys(self::COUNTERS, null);
 
         if ($members->isEmpty()) {
-            $counters['nombre_handicapes'] = $declaredHandicapes;
+            $counters['nombre_handicapes'] = $this->declaredHandicapesFallback($declaredHandicapes);
 
             return $counters;
         }
@@ -58,20 +64,28 @@ class HouseholdCompositionService
             $counters['nombre_femmes'] = $sexes->filter(fn ($s) => $s === 'F')->count();
         }
 
+        $enfantMax = (int) config('census.menage.enfant_age_max_exclu');
+        $jeuneMin = (int) config('census.menage.jeune_age_min');
+        $jeuneMax = (int) config('census.menage.jeune_age_max');
+
+        // DEC-045 (a) : le chef n'est jamais compté parmi les enfants (son âge n'est donc pas requis ici).
+        $agesHorsChef = $members->reject(fn ($m) => $this->isChef($m))->map(fn ($m) => $this->age($m));
+        if ($agesHorsChef->every(fn ($a) => $a !== null)) {
+            $counters['nombre_enfants'] = $agesHorsChef->filter(fn ($a) => $a < $enfantMax)->count();
+        }
+
+        // DEC-045 (a) : jeunes = tous les membres, chef compris s'il est dans la tranche.
         $ages = $members->map(fn ($m) => $this->age($m));
         if ($ages->every(fn ($a) => $a !== null)) {
-            $enfantMax = (int) config('census.menage.enfant_age_max_exclu');
-            $jeuneMin = (int) config('census.menage.jeune_age_min');
-            $jeuneMax = (int) config('census.menage.jeune_age_max');
-            $counters['nombre_enfants'] = $ages->filter(fn ($a) => $a < $enfantMax)->count();
             $counters['nombre_jeunes'] = $ages->filter(fn ($a) => $a >= $jeuneMin && $a <= $jeuneMax)->count();
         }
 
-        $handicaps = $members->map(fn ($m) => $this->field($m, 'est_handicape'));
+        // DEC-045 (d) : somme des membres marqués handicapés ; NULL si l'information manque pour un membre.
+        $handicaps = $members->map(fn ($m) => $this->handicape($m));
         if ($handicaps->every(fn ($h) => $h !== null)) {
-            $counters['nombre_handicapes'] = $handicaps->filter(fn ($h) => (bool) $h)->count();
-        } else {
-            $counters['nombre_handicapes'] = $declaredHandicapes;
+            $counters['nombre_handicapes'] = $handicaps->filter()->count();
+        } elseif ($handicaps->every(fn ($h) => $h === null)) {
+            $counters['nombre_handicapes'] = $this->declaredHandicapesFallback($declaredHandicapes);
         }
 
         $instructionMembers = config('census.menage.instruction_portee') === 'tous'
@@ -173,6 +187,22 @@ class HouseholdCompositionService
         $sexe = strtoupper(trim((string) $this->field($member, 'sexe')));
 
         return in_array($sexe, ['M', 'F'], true) ? $sexe : null;
+    }
+
+    /** Repli transitoire (DEC-045 d, saisie par membre pas encore livrée sur le mobile). */
+    private function declaredHandicapesFallback(?int $declared): ?int
+    {
+        return config('census.menage.handicap_repli_declare', false) ? $declared : null;
+    }
+
+    private function handicape(array|MembreMenage $member): ?bool
+    {
+        $value = $this->field($member, 'est_handicape');
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        return filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
     }
 
     private function instructionColumn(array|MembreMenage $member): ?string

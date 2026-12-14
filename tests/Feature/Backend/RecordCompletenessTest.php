@@ -79,7 +79,7 @@ class RecordCompletenessTest extends TestCase
             'telephonePrincipal' => '66000000', 'telephoneSecondaire' => '99000000', 'chefProfession' => 'TEST_Commerçante',
             'chefInstruction' => 'Supérieur', 'situationMatrimoniale' => 'Mariée', 'handicap' => 0,
             'hommes' => 9, 'femmes' => 9, // compteurs envoyés : ignorés, recalculés (DEC-042)
-            'members' => [['nom' => 'TEST_Enfant', 'prenom' => 'TEST_E', 'sexe' => 'M', 'age' => 4, 'lien' => 'Enfant']],
+            'members' => [['nom' => 'TEST_Enfant', 'prenom' => 'TEST_E', 'sexe' => 'M', 'age' => 4, 'lien' => 'Enfant', 'niveauScolaire' => 'Prescolaire']],
             'priorites' => [BesoinPrioritaire::first()->id],
         ];
 
@@ -104,6 +104,7 @@ class RecordCompletenessTest extends TestCase
         $this->assertSame(1, $r->attributes['nombre_enfants']);
         $this->assertSame(1, $r->attributes['nombre_jeunes']);
         $this->assertSame(1, $r->attributes['instruction_superieur']);
+        $this->assertSame(1, $r->attributes['instruction_prescolaire'], 'DEC-045 (b)(c) : tous les membres, préscolaire dédié');
         $this->assertNull($r->attributes['observations'], 'plus de concaténation matrimoniale/profession');
         $this->assertFalse($r->attributes['est_incomplet']);
         $this->assertNull($r->attributes['champs_manquants']);

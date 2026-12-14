@@ -54,6 +54,7 @@ class Recensement extends Model
         'nombre_jeunes' => 'integer',
         'nombre_handicapes' => 'integer',
         'instruction_aucun' => 'integer',
+        'instruction_prescolaire' => 'integer', // DEC-045 (c)
         'instruction_primaire' => 'integer',
         'instruction_secondaire' => 'integer',
         'instruction_superieur' => 'integer',

@@ -179,6 +179,9 @@ class RecordCompletenessService
         }
 
         // --- Compteurs (DEC-042) -----------------------------------------------------------
+        // DEC-045 (d) : nombre_handicapes = somme des membres marqués handicapés. Le nombre déclaré au niveau
+        // du ménage (`handicap`) n'est qu'un repli transitoire (config census.menage.handicap_repli_declare),
+        // utilisé seulement si aucun membre ne porte l'information.
         $declaredHandicapes = $this->integer($payload, ['handicap', 'nombreHandicapes', 'nombre_handicapes'], 'nombre_handicapes', $errors, 0);
         $attributes += $this->composition->computeCounters($members, $declaredHandicapes);
         if ($attributes['nombre_handicapes'] === null) {

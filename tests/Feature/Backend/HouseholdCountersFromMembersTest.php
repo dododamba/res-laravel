@@ -12,7 +12,9 @@ use Tests\TestCase;
 
 /**
  * DB-005 / DEC-042 : compteurs du ménage calculés par le serveur à partir des membres (chef compris),
- * seuils d'âge provisoires centralisés dans config/census.php (DEC-015), instruction du chef seul (DEC-016).
+ * seuils d'âge centralisés dans config/census.php (DEC-015), règles DEC-045 (instruction de tous les membres,
+ * chef jamais compté parmi les enfants, préscolaire dédié, handicap par membre). Cas DEC-045 détaillés :
+ * HouseholdCountersDec045Test.
  */
 class HouseholdCountersFromMembersTest extends TestCase
 {
@@ -42,7 +44,7 @@ class HouseholdCountersFromMembersTest extends TestCase
         return $recensement;
     }
 
-    public function test_compteurs_calcules_depuis_les_membres_avec_seuils_provisoires(): void
+    public function test_compteurs_calcules_depuis_les_membres_avec_seuils_dec_015(): void
     {
         $counters = $this->service->computeCounters([
             $this->membre(['lien' => 'Chef', 'sexe' => 'M', 'age' => 40, 'niveau_scolaire' => 'Moyen']),
@@ -58,10 +60,11 @@ class HouseholdCountersFromMembersTest extends TestCase
             'nombre_femmes' => 2,
             'nombre_enfants' => 2,   // 14 et 2 ans (< 15)
             'nombre_jeunes' => 2,    // 15 et 35 ans (bornes incluses)
-            'nombre_handicapes' => 1, // déclaré au niveau du ménage (pas d'information par membre)
+            'nombre_handicapes' => 1, // repli transitoire : aucun membre ne porte est_handicape (DEC-047 lot 3)
             'instruction_aucun' => 0,
-            'instruction_primaire' => 0,
-            'instruction_secondaire' => 1, // chef « Moyen » : chef seul (DEC-016 provisoire)
+            'instruction_prescolaire' => 1, // DEC-045 (c)
+            'instruction_primaire' => 2,    // DEC-045 (b) : tous les membres
+            'instruction_secondaire' => 2,  // « Moyen » ×2
             'instruction_superieur' => 0,
         ], $counters);
     }
@@ -129,7 +132,7 @@ class HouseholdCountersFromMembersTest extends TestCase
         $menage = $this->menage();
         $chef = $this->membre(['lien' => 'Chef', 'sexe' => 'M', 'age' => 50, 'niveau_scolaire' => 'Aucun']);
         $epouse = $this->membre(['lien' => 'Conjoint', 'sexe' => 'F', 'age' => 45, 'niveau_scolaire' => 'Primaire']);
-        $enfant = $this->membre(['lien' => 'Enfant', 'sexe' => 'M', 'age' => 8]);
+        $enfant = $this->membre(['lien' => 'Enfant', 'sexe' => 'M', 'age' => 8, 'niveau_scolaire' => 'Primaire']);
 
         $this->service->syncMembers($menage, [$chef, $epouse, $enfant]);
         $counters = $this->service->recomputeCounters($menage);
@@ -151,7 +154,7 @@ class HouseholdCountersFromMembersTest extends TestCase
         $this->assertSame(2, $menage->nombre_personnes);
         $this->assertSame(0, $menage->nombre_enfants);
         $this->assertSame(1, $menage->instruction_primaire);
-        $this->assertSame(0, $menage->instruction_aucun);
+        $this->assertSame(1, $menage->instruction_aucun, 'ancien chef toujours membre (« Conjoint ») : compté (DEC-045 b)');
         $this->assertSoftDeleted('membres_menage', ['id' => $enfant['id']]);
     }
 
