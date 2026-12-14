@@ -22,7 +22,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('/login', [App\Http\Controllers\Api\v1\AuthApiController::class, 'login'])
             ->middleware('throttle:api-login')
             ->name('auth.login');
-        Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
+        Route::middleware(['auth:sanctum', 'account.active', 'throttle:api'])->group(function () {
+            // SEC-009 : révocation du jeton courant.
+            Route::post('/logout', [App\Http\Controllers\Api\v1\AuthApiController::class, 'logout'])->name('auth.logout');
             Route::get('/profile', [App\Http\Controllers\Api\v1\AuthApiController::class, 'profile'])->name('auth.profile');
             Route::post('/profile', [App\Http\Controllers\Api\v1\AuthApiController::class, 'updateProfile'])->name('auth.profile.update');
         });
@@ -30,7 +32,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
 
     // 2. Routes d'enquêtes sécurisées (requiert un token Sanctum valide d'enquêteur)
     // SEC-010 : 120 requêtes/minute par utilisateur (throttle:api, défini dans bootstrap/app.php).
-    Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
+    // SEC-009 : account.active refuse (401) un compte suspendu/inactif même avec un jeton valide.
+    Route::middleware(['auth:sanctum', 'account.active', 'throttle:api'])->group(function () {
         
         // Endpoints de synchronisation offline/online (Sync)
         Route::post('/sync/pull', [App\Http\Controllers\Api\v1\SyncApiController::class, 'pull'])->name('sync.pull');

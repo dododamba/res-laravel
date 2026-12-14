@@ -110,10 +110,15 @@ class AuthApiController extends Controller
         $agent = $user->agent;
         $roleName = $user->roles()->first()?->name ?? 'Utilisateur';
         
-        $token = $user->createToken('survey-mobile-token', [
+        $newToken = $user->createToken('survey-mobile-token', [
             'survey:submit',
             'survey:read'
-        ])->plainTextToken;
+        ]);
+        $token = $newToken->plainTextToken;
+
+        // SEC-009 : date d'expiration du jeton (config/sanctum.php `expiration`, minutes), null si illimité.
+        $expiration = config('sanctum.expiration');
+        $expiresAt = $expiration ? $newToken->accessToken->created_at->copy()->addMinutes((int) $expiration)->toIso8601String() : null;
 
         return $this->buildResponse(
             success: true,
@@ -121,6 +126,7 @@ class AuthApiController extends Controller
             data: [
                 'token' => $token,
                 'token_type' => 'Bearer',
+                'expires_at' => $expiresAt,
                 'user' => [
                     'id' => $user->id,
                     'email' => $user->email,
@@ -135,6 +141,22 @@ class AuthApiController extends Controller
                 ]
             ]
         );
+    }
+
+    /**
+     * Endpoint API : Déconnexion — SEC-009. Révoque le jeton présenté (les autres appareils
+     * de l'utilisateur restent connectés). Idempotent côté client : un jeton déjà révoqué
+     * reçoit 401, que le mobile traite comme une déconnexion.
+     */
+    public function logout(Request $request): JsonResponse
+    {
+        $token = $request->user()?->currentAccessToken();
+
+        if ($token instanceof \Laravel\Sanctum\PersonalAccessToken) {
+            $token->delete();
+        }
+
+        return $this->buildResponse(success: true, message: "Déconnexion effectuée.", data: null);
     }
 
     /**
