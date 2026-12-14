@@ -14,6 +14,7 @@ use App\Services\Authorization\RecordWriteAuthorization;
 use App\Services\Census\HouseholdCompositionService;
 use App\Services\Census\NormalizedRecord;
 use App\Services\Census\RecordCompletenessService;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -36,6 +37,9 @@ use Illuminate\Validation\ValidationException;
  *   → `incomplete` + `missing_fields` ; donnée invalide → `rejected` / `validation` + `errors`.
  *   Ménage : membres stockés individuellement (HouseholdCompositionService::syncMembers, DEC-014),
  *   compteurs calculés depuis les membres (DEC-042), besoins prioritaires par id.
+ * - [SYNC-004 / DB-004 / DEC-010] Fiche existante contrôlée/validée/rejetée : la version terrain la
+ *   remplace, statut « soumis », décision précédente historisée (ResubmissionHistorian),
+ *   `previous_status` renseigné. L'enquêteur n'est jamais réattribué. `version` +1 à chaque écriture.
  */
 class SyncPushService
 {
@@ -52,6 +56,7 @@ class SyncPushService
         private readonly RecordWriteAuthorization $authorization,
         private readonly RecordCompletenessService $completeness,
         private readonly HouseholdCompositionService $composition,
+        private readonly ResubmissionHistorian $historian,
     ) {}
 
     /**
@@ -207,15 +212,41 @@ class SyncPushService
             }
         }
 
+        // DEC-010 : fiche déjà contrôlée / validée / rejetée → resoumission historisée.
+        $oldStatut = $isNew ? null : $this->statusValue($record->getAttribute('statut'));
+        $previousStatus = in_array($oldStatut, ResubmissionHistorian::REVIEWED, true) ? $oldStatut : null;
+        $snapshot = $previousStatus !== null ? $this->historian->snapshot($record) : [];
+        $previous = [
+            'validateur_id' => $record->getAttribute('validateur_id'),
+            'controleur_id' => $record->getAttribute('controleur_id'),
+            'updated_at' => $record->getAttribute('updated_at'),
+            'version' => $record->getAttribute('version'),
+        ];
+
         $record->forceFill($attributes);
         $record->setAttribute('id', $uuid);
         if ($type !== 'habitat' && empty($record->getAttribute('uuid'))) {
             $record->setAttribute('uuid', $uuid);
         }
         $record->setAttribute('statut', $this->submittedStatus($type));
-        if ($user?->agent) {
-            $record->setAttribute('enqueteur_id', $user->agent->id);
+        if ($previousStatus !== null) {
+            // La décision précédente est historisée ; la nouvelle version attend une nouvelle décision.
+            foreach ($this->historian->reviewColumns($record) as $column) {
+                $record->setAttribute($column, null);
+            }
         }
+
+        // SYNC-004 : l'enquêteur n'est fixé qu'à la création (agent du jeton) ; jamais réattribué.
+        if ($isNew) {
+            $record->setAttribute('enqueteur_id', $user?->agent?->id);
+        }
+
+        // DB-004 : suivi de synchronisation tenu par le serveur.
+        $record->setAttribute('version', $isNew ? 1 : ((int) $record->getAttribute('version')) + 1);
+        $record->setAttribute('synced_at', now());
+        $record->setAttribute('client_updated_at', $this->clientDate($raw));
+        $record->setAttribute('device_id', $this->scalar($raw, ['device_id', 'deviceId']) !== null
+            ? Str::limit($this->scalar($raw, ['device_id', 'deviceId']), 100, '') : $record->getAttribute('device_id'));
         $record->save();
 
         if ($type === 'menage') {
@@ -232,6 +263,13 @@ class SyncPushService
             foreach ($raw['documents'] as $doc) {
                 $this->legacyAttachMedia($record, $doc);
             }
+        }
+
+        if ($previousStatus !== null) {
+            $this->historian->record($record, $previousStatus, $previous, $snapshot, $user);
+
+            return $this->storedResult($type, $uuid, $record, $normalized->missingFields, $previousStatus,
+                'Fiche renvoyée : elle remplace la version « '.$previousStatus.' » et repart en validation.');
         }
 
         return $this->storedResult($type, $uuid, $record, $normalized->missingFields);
@@ -272,7 +310,6 @@ class SyncPushService
     /** @param array<int, string> $missingFields */
     private function storedResult(string $type, string $uuid, Model $record, array $missingFields, ?string $previousStatus = null, string $message = ''): SyncRecordResult
     {
-        $statut = $record->getAttribute('statut');
         $incomplete = $missingFields !== [];
 
         return new SyncRecordResult(
@@ -283,7 +320,7 @@ class SyncPushService
             $message !== '' ? $message : ($incomplete ? 'Fiche enregistrée, incomplète : à compléter.' : 'Fiche enregistrée.'),
             [],
             $missingFields,
-            $statut instanceof \BackedEnum ? $statut->value : $statut,
+            $this->statusValue($record->getAttribute('statut')),
             $previousStatus,
             $record->getAttribute('updated_at')?->toIso8601String(),
         );
@@ -316,6 +353,25 @@ class SyncPushService
 
         if ($message !== null) {
             throw new SyncRecordOutcome(SyncRecordResult::conflict($type, $uuid, 'duplicate', $message));
+        }
+    }
+
+    private function statusValue(mixed $statut): ?string
+    {
+        return $statut instanceof \BackedEnum ? (string) $statut->value : ($statut === null ? null : (string) $statut);
+    }
+
+    /** Horodatage de dernière modification sur le téléphone (facultatif, ignoré s'il est illisible). */
+    private function clientDate(array $raw): ?Carbon
+    {
+        $value = $this->scalar($raw, ['client_updated_at', 'clientUpdatedAt', 'updatedAt', 'updated_at']);
+        if ($value === null) {
+            return null;
+        }
+        try {
+            return Carbon::parse($value);
+        } catch (\Throwable) {
+            return null;
         }
     }
 
