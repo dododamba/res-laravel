@@ -19,6 +19,8 @@
     </source>
     <php>
         <env name="APP_ENV" value="testing"/>
+        <!-- QA-004 : clé de chiffrement PUBLIQUE réservée aux tests (clone neuf sans .env). Jamais utilisée hors phpunit. -->
+        <env name="APP_KEY" value="base64:glX0gCWy6MhoTjWV3kHXjD4pO8fie0N68S3Pl4r4NO0="/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="CACHE_STORE" value="array"/>
