@@ -83,6 +83,8 @@ class Agent extends Model
     {
         return $this->hasMany(Affectation::class, 'agent_id')
             ->where('statut', Affectation::STATUT_ACTIF)
+            // BE-032 : une affectation qui n'a pas encore commencé n'est pas active.
+            ->where('date_debut', '<=', now())
             ->where(function ($q) {
                 $q->whereNull('date_fin')
                     ->orWhere('date_fin', '>=', now());
