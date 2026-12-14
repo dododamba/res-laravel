@@ -6,6 +6,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ExonerationController;
 use App\Http\Controllers\FiscalDashboardController;
+use App\Http\Controllers\FiscalYearAssessmentController;
 use App\Http\Controllers\MaisonController;
 use App\Http\Controllers\OperateurController;
 use App\Http\Controllers\PaiementTaxeController;
@@ -80,6 +81,8 @@ Route::middleware(['auth', 'account.active.web', 'middleware' => ThemeLayoutMidd
     Route::resource('recouvrements', RecouvrementController::class);
     Route::resource('exonerations', ExonerationController::class);
     Route::get('fiscalite/dashboard', [FiscalDashboardController::class, 'index'])->name('fiscalite.dashboard');
+    // BE-019 / DEC-044 : création MANUELLE des créances d'un exercice (administrateurs, garde dans le contrôleur).
+    Route::post('fiscalite/creances-annuelles', [FiscalYearAssessmentController::class, 'store'])->name('fiscalite.creances-annuelles.store');
 
     // -------------------------------------------------------------
     // Administration & Paramétrages (Réservé ROLE_ADMIN / RBAC)

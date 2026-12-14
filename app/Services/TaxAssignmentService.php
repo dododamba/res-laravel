@@ -122,6 +122,16 @@ class TaxAssignmentService
             return $existing;
         }
 
+        return $this->createAssessment($operateur, $taxe, $anneeFiscale);
+    }
+
+    /**
+     * Crée une créance (TaxeOperateur) pour l'exercice donné, au tarif et selon les règles de calcul
+     * actuelles (montant, date limite). N'effectue AUCUN contrôle d'existence : l'appelant s'en charge
+     * (assignTaxToOperateur, AnnualTaxAssessmentService).
+     */
+    public function createAssessment(Operateur $operateur, Taxe $taxe, int $anneeFiscale): TaxeOperateur
+    {
         $montantAttendu = $this->calculationService->calculateAmountForOperateur($taxe, $operateur);
         $dueDate = $this->calculationService->calculateDueDate($taxe, $anneeFiscale);
 
