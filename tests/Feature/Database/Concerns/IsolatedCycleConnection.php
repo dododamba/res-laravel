@@ -13,7 +13,8 @@ use Illuminate\Support\Str;
  *
  * Option MySQL/MariaDB JETABLE : si la variable d'environnement DB_CYCLE_MYSQL_PORT est
  * définie, la connexion vise 127.0.0.1:<port> (utilisateur DB_CYCLE_MYSQL_USER, défaut root,
- * mot de passe DB_CYCLE_MYSQL_PASSWORD, défaut vide) et une base NEUVE au nom aléatoire
+ * mot de passe DB_CYCLE_MYSQL_PASSWORD, défaut vide ; pilote DB_CYCLE_MYSQL_DRIVER, défaut
+ * « mysql » comme .env.example, « mariadb » possible) et une base NEUVE au nom aléatoire
  * préfixé « a02_cycle_ » est créée pour chaque test. Hôte, port, base et identifiants sont
  * tous fixés ici : rien n'est hérité de .env (aucun risque de viser la base réelle).
  * À n'utiliser qu'avec un serveur de test jetable, jamais le serveur 3306 du poste.
@@ -22,7 +23,7 @@ trait IsolatedCycleConnection
 {
     protected function cycleDriver(): string
     {
-        return getenv('DB_CYCLE_MYSQL_PORT') ? 'mariadb' : 'sqlite';
+        return getenv('DB_CYCLE_MYSQL_PORT') ? 'mysql' : 'sqlite';
     }
 
     protected function makeCycleConnection(string $name): string
@@ -43,7 +44,7 @@ trait IsolatedCycleConnection
 
         $database = 'a02_cycle_'.Str::lower(Str::random(10));
         $base = [
-            'driver' => 'mariadb', 'url' => null, 'host' => '127.0.0.1', 'port' => (int) $port,
+            'driver' => getenv('DB_CYCLE_MYSQL_DRIVER') ?: 'mysql', 'url' => null, 'host' => '127.0.0.1', 'port' => (int) $port,
             'username' => getenv('DB_CYCLE_MYSQL_USER') ?: 'root',
             'password' => getenv('DB_CYCLE_MYSQL_PASSWORD') ?: '',
             'unix_socket' => '', 'charset' => 'utf8mb4', 'collation' => 'utf8mb4_unicode_ci',

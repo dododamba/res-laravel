@@ -58,6 +58,9 @@ class Maison extends Model implements HasMedia
         // DB-004 (version, synced_at, sync_hash : tenus par le serveur, non assignables en masse)
         'client_updated_at',
         'device_id',
+        // DB-005 : champs mobiles auparavant perdus
+        'titre_foncier',
+        'permis_construire',
     ];
 
     protected $casts = [

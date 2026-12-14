@@ -146,6 +146,22 @@ class Recensement extends Model
     }
 
     /**
+     * DB-005 / DEC-014 : membres du ménage stockés individuellement (chef inclus).
+     */
+    public function membres()
+    {
+        return $this->hasMany(MembreMenage::class, 'recensement_id')->orderBy('ordre');
+    }
+
+    /**
+     * DB-005 / DEC-014 : le chef de ménage = le membre actif de lien « Chef » (unique en base).
+     */
+    public function chef()
+    {
+        return $this->hasOne(MembreMenage::class, 'recensement_id')->where('est_chef_actif', 1);
+    }
+
+    /**
      * Historique des états de la fiche.
      */
     public function historiques()

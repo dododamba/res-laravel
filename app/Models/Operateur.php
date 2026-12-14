@@ -43,6 +43,7 @@ class Operateur extends Model implements HasMedia
         'version' => 'integer',
         'client_updated_at' => 'datetime',
         'synced_at' => 'datetime',
+        'date_creation_activite' => 'date',
     ];
 
     public function registerMediaCollections(): void
