@@ -67,7 +67,7 @@
                             <td>
                                 <div class="d-flex flex-column">
                                     <span class="text-gray-800 fw-bold fs-6">{{ $taxe->nom }}</span>
-                                    <span class="text-muted fs-7">{{ Str::limit($taxe->description, 60) }}</span>
+                                    <span class="text-muted fs-7">{{ \App\Helpers\ThemeHelper::truncate($taxe->description, 60) }}</span>
                                 </div>
                             </td>
                             <td>

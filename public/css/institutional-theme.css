@@ -1,0 +1,415 @@
+/* =============================================================================
+   INSTITUTIONAL THEME — Mairie du 3ᵉ Arrondissement de N'Djaména
+   Harmonisation Metronic 8 / Bootstrap 5 avec la Charte Graphique (charte.md)
+   ============================================================================= */
+
+:root,
+[data-bs-theme="light"] {
+    /* --- PALETTE INSTITUTIONNELLE --- */
+    --inst-encre: #101B33;
+    --inst-encre-hover: #0B1426;
+    --inst-or: #F2C200;
+    --inst-or-hover: #D9AD00;
+    --inst-fond: #F1F3F5;
+    --inst-carte: #FFFFFF;
+    --inst-section: #E8EBEF;
+    --inst-texte-sec: #5C6270;
+    --inst-bordure: #E2E5E9;
+
+    /* --- COULEURS SÉMANTIQUES --- */
+    --inst-succes: #1E8E5A;
+    --inst-succes-bg: rgba(30, 142, 90, 0.12);
+    --inst-avertissement: #E0A100;
+    --inst-avertissement-text: #8A6100;
+    --inst-avertissement-bg: rgba(224, 161, 0, 0.14);
+    --inst-erreur: #D64545;
+    --inst-erreur-bg: rgba(214, 69, 69, 0.12);
+    --inst-brouillon: #8A8F98;
+    --inst-brouillon-text: #5C6270;
+    --inst-brouillon-bg: rgba(138, 143, 152, 0.15);
+
+    /* --- COULEURS SÉMANTIQUES DES 4 PILIERS --- */
+    --pillar-habitat: #1D4ED8;
+    --pillar-habitat-bg: rgba(29, 78, 216, 0.10);
+    --pillar-menages: #B45309;
+    --pillar-menages-bg: rgba(242, 194, 0, 0.18);
+    --pillar-operateurs: #D64545;
+    --pillar-operateurs-bg: rgba(214, 69, 69, 0.10);
+    --pillar-fiscalite: #1E8E5A;
+    --pillar-fiscalite-bg: rgba(30, 142, 90, 0.10);
+
+    /* --- RAYONS, OMBRES & MOTION --- */
+    --inst-radius-card: 12px;
+    --inst-radius-btn: 10px;
+    --inst-radius-input: 10px;
+    --inst-shadow-card: 0 1px 3px rgba(16, 27, 51, 0.04);
+    --inst-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+
+    /* --- SURCHARGE TOKENS BOOTSTRAP 5 / METRONIC --- */
+    --bs-primary: #101B33;
+    --bs-primary-rgb: 16, 27, 51;
+    --bs-primary-active: #0B1426;
+    --bs-primary-light: rgba(16, 27, 51, 0.07);
+    --bs-primary-inverse: #FFFFFF;
+
+    --bs-secondary: #E8EBEF;
+    --bs-secondary-rgb: 232, 235, 239;
+
+    --bs-success: #1E8E5A;
+    --bs-success-rgb: 30, 142, 90;
+    --bs-success-light: rgba(30, 142, 90, 0.12);
+
+    --bs-warning: #E0A100;
+    --bs-warning-rgb: 224, 161, 0;
+    --bs-warning-light: rgba(224, 161, 0, 0.14);
+
+    --bs-danger: #D64545;
+    --bs-danger-rgb: 214, 69, 69;
+    --bs-danger-light: rgba(214, 69, 69, 0.12);
+
+    --bs-info: #101B33;
+    --bs-info-rgb: 16, 27, 51;
+    --bs-info-light: rgba(16, 27, 51, 0.08);
+
+    --bs-body-bg: #F1F3F5;
+    --bs-body-color: #101B33;
+    --bs-border-color: #E2E5E9;
+    --bs-card-bg: #FFFFFF;
+    --bs-card-border-color: #E2E5E9;
+    --bs-card-border-radius: 12px;
+    --bs-text-muted: #5C6270;
+
+    --kt-app-sidebar-bg-color: #101B33;
+    --kt-app-header-bg-color: #FFFFFF;
+    --kt-app-footer-bg-color: #FFFFFF;
+}
+
+/* --- BASE & SURFACES --- */
+body,
+#kt_app_body,
+#kt_app_wrapper,
+.app-content {
+    background-color: var(--inst-fond) !important;
+    color: var(--inst-encre);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+::selection {
+    background-color: rgba(242, 194, 0, 0.32);
+    color: var(--inst-encre);
+}
+
+:focus-visible {
+    outline: 2px solid var(--inst-encre);
+    outline-offset: 2px;
+}
+
+/* Tabular numerals for KPIs, currency & table figures */
+.fs-2hx,
+.fs-2x,
+.table td,
+.tabular-nums {
+    font-variant-numeric: tabular-nums;
+}
+
+/* --- SIDEBAR INSTITUTIONNELLE (#101B33 + Or #F2C200) --- */
+[data-kt-app-layout="dark-sidebar"] .app-sidebar {
+    background-color: var(--inst-encre) !important;
+    border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+[data-kt-app-layout="dark-sidebar"] .app-sidebar .app-sidebar-logo {
+    background-color: var(--inst-encre) !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+}
+
+[data-kt-app-layout="dark-sidebar"] .app-sidebar .menu .menu-item .menu-heading {
+    color: rgba(255, 255, 255, 0.5) !important;
+    letter-spacing: 0.06em;
+}
+
+[data-kt-app-layout="dark-sidebar"] .app-sidebar .menu .menu-item .menu-link {
+    border-radius: 10px;
+    transition: background-color 150ms var(--inst-ease-out), color 150ms var(--inst-ease-out);
+}
+
+[data-kt-app-layout="dark-sidebar"] .app-sidebar .menu .menu-item .menu-link .menu-title {
+    color: rgba(255, 255, 255, 0.85) !important;
+    font-weight: 500;
+}
+
+[data-kt-app-layout="dark-sidebar"] .app-sidebar .menu .menu-item .menu-link .menu-icon,
+[data-kt-app-layout="dark-sidebar"] .app-sidebar .menu .menu-item .menu-link .menu-icon .svg-icon {
+    color: rgba(255, 255, 255, 0.65) !important;
+}
+
+[data-kt-app-layout="dark-sidebar"] .app-sidebar .menu .menu-item .menu-link:hover {
+    background-color: rgba(255, 255, 255, 0.07) !important;
+}
+
+[data-kt-app-layout="dark-sidebar"] .app-sidebar .menu .menu-item .menu-link.active {
+    background-color: rgba(242, 194, 0, 0.16) !important;
+}
+
+[data-kt-app-layout="dark-sidebar"] .app-sidebar .menu .menu-item .menu-link.active .menu-title,
+[data-kt-app-layout="dark-sidebar"] .app-sidebar .menu .menu-item .menu-link.active .menu-icon,
+[data-kt-app-layout="dark-sidebar"] .app-sidebar .menu .menu-item .menu-link.active .menu-icon .svg-icon {
+    color: var(--inst-or) !important;
+    font-weight: 700 !important;
+}
+
+[data-kt-app-layout="dark-sidebar"] .app-sidebar .menu .menu-item .menu-link.active .bullet-dot {
+    background-color: var(--inst-or) !important;
+}
+
+/* --- HEADER & TOOLBAR --- */
+#kt_app_header {
+    background-color: var(--inst-carte) !important;
+    border-bottom: 1px solid var(--inst-bordure) !important;
+    box-shadow: 0 1px 3px rgba(16, 27, 51, 0.04) !important;
+}
+
+#kt_app_toolbar {
+    background-color: transparent !important;
+}
+
+#kt_app_footer {
+    background-color: var(--inst-carte) !important;
+    border-top: 1px solid var(--inst-bordure) !important;
+}
+
+/* --- CARTES HARMONISÉES --- */
+.card,
+.card.card-flush {
+    background-color: var(--inst-carte);
+    border: 1px solid var(--inst-bordure) !important;
+    border-radius: var(--inst-radius-card) !important;
+    box-shadow: var(--inst-shadow-card) !important;
+}
+
+.card.bg-primary {
+    background-color: var(--inst-encre) !important;
+    border-color: var(--inst-encre) !important;
+    color: #FFFFFF !important;
+}
+
+.card.bg-success {
+    background-color: var(--inst-succes) !important;
+    border-color: var(--inst-succes) !important;
+}
+
+.card.bg-light-primary {
+    background-color: var(--inst-section) !important;
+    border-color: var(--inst-bordure) !important;
+}
+
+.card .card-header {
+    border-bottom-color: var(--inst-bordure);
+}
+
+/* --- BOUTONS & HIÉRARCHIE D'ACTIONS --- */
+.btn {
+    border-radius: var(--inst-radius-btn);
+    font-weight: 600;
+    transition: transform 140ms var(--inst-ease-out), background-color 160ms var(--inst-ease-out), border-color 160ms var(--inst-ease-out), color 160ms var(--inst-ease-out);
+}
+
+.btn:active:not(:disabled) {
+    transform: scale(0.97);
+}
+
+.btn-primary {
+    background-color: var(--inst-encre) !important;
+    border-color: var(--inst-encre) !important;
+    color: #FFFFFF !important;
+}
+
+.btn-primary:hover,
+.btn-primary:focus {
+    background-color: var(--inst-encre-hover) !important;
+    border-color: var(--inst-encre-hover) !important;
+}
+
+.btn-light-primary {
+    background-color: rgba(16, 27, 51, 0.08) !important;
+    color: var(--inst-encre) !important;
+    border-color: transparent !important;
+}
+
+.btn-light-primary:hover {
+    background-color: var(--inst-encre) !important;
+    color: #FFFFFF !important;
+}
+
+.btn-accent,
+.btn-institutional-gold {
+    background-color: var(--inst-or) !important;
+    border-color: var(--inst-or) !important;
+    color: var(--inst-encre) !important;
+}
+
+.btn-accent:hover,
+.btn-institutional-gold:hover {
+    background-color: var(--inst-or-hover) !important;
+    border-color: var(--inst-or-hover) !important;
+}
+
+.btn-danger,
+.btn-light-danger:hover {
+    background-color: var(--inst-erreur) !important;
+    border-color: var(--inst-erreur) !important;
+    color: #FFFFFF !important;
+}
+
+.btn-light-danger {
+    background-color: var(--inst-erreur-bg) !important;
+    color: var(--inst-erreur) !important;
+}
+
+.btn-success {
+    background-color: var(--inst-succes) !important;
+    border-color: var(--inst-succes) !important;
+    color: #FFFFFF !important;
+}
+
+/* --- BADGES DE STATUT COHÉRENTS --- */
+.badge-light-primary {
+    background-color: rgba(16, 27, 51, 0.08) !important;
+    color: var(--inst-encre) !important;
+}
+
+.badge-light-success {
+    background-color: var(--inst-succes-bg) !important;
+    color: var(--inst-succes) !important;
+}
+
+.badge-light-warning {
+    background-color: var(--inst-avertissement-bg) !important;
+    color: var(--inst-avertissement-text) !important;
+}
+
+.badge-light-danger {
+    background-color: var(--inst-erreur-bg) !important;
+    color: var(--inst-erreur) !important;
+}
+
+.badge-light-secondary,
+.badge-light-dark {
+    background-color: var(--inst-brouillon-bg) !important;
+    color: var(--inst-brouillon-text) !important;
+}
+
+.badge-light-info {
+    background-color: var(--inst-section) !important;
+    color: var(--inst-encre) !important;
+}
+
+.bg-primary {
+    background-color: var(--inst-encre) !important;
+}
+
+.text-primary {
+    color: var(--inst-encre) !important;
+}
+
+.bg-success {
+    background-color: var(--inst-succes) !important;
+}
+
+.text-success {
+    color: var(--inst-succes) !important;
+}
+
+.text-danger {
+    color: var(--inst-erreur) !important;
+}
+
+.bg-light-primary {
+    background-color: rgba(16, 27, 51, 0.07) !important;
+}
+
+.bg-light-success {
+    background-color: var(--inst-succes-bg) !important;
+}
+
+.bg-light-warning {
+    background-color: var(--inst-avertissement-bg) !important;
+}
+
+.bg-light-danger {
+    background-color: var(--inst-erreur-bg) !important;
+}
+
+/* --- FORMULAIRES --- */
+.form-control,
+.form-select {
+    border-radius: var(--inst-radius-input);
+    border-color: var(--inst-bordure);
+    color: var(--inst-encre);
+    transition: border-color 150ms var(--inst-ease-out), box-shadow 150ms var(--inst-ease-out);
+}
+
+.form-control.form-control-solid,
+.form-select.form-select-solid {
+    background-color: var(--inst-fond);
+    border: 1px solid var(--inst-bordure);
+    color: var(--inst-encre);
+}
+
+.form-control:focus,
+.form-select:focus {
+    border-color: var(--inst-encre) !important;
+    background-color: #FFFFFF !important;
+    box-shadow: 0 0 0 3px rgba(16, 27, 51, 0.12) !important;
+}
+
+.form-label {
+    color: var(--inst-encre);
+    font-weight: 600;
+}
+
+/* --- TABLEAUX --- */
+.table thead th {
+    color: var(--inst-texte-sec) !important;
+    border-bottom-color: var(--inst-bordure) !important;
+}
+
+.table.table-row-dashed tr {
+    border-bottom-color: var(--inst-bordure) !important;
+}
+
+.table tbody tr {
+    transition: background-color 120ms var(--inst-ease-out);
+}
+
+.table tbody tr:hover {
+    background-color: rgba(243, 241, 234, 0.45);
+}
+
+/* --- UTILITAIRES DE LARGEUR MANQUANTS DANS METRONIC --- */
+.w-130px { width: 130px !important; }
+.w-150px { width: 150px !important; }
+.w-180px { width: 180px !important; }
+.w-200px { width: 200px !important; }
+.w-250px { width: 250px !important; }
+
+@media (max-width: 767.98px) {
+    .w-130px, .w-150px, .w-180px, .w-200px, .w-250px {
+        width: 100% !important;
+    }
+}
+
+/* --- REDUCED MOTION ACCESSIBILITY --- */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+
+    .btn:active:not(:disabled) {
+        transform: none !important;
+    }
+}

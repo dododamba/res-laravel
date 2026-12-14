@@ -137,7 +137,7 @@
                                 <div class="d-flex flex-column">
                                     <span class="text-gray-900 fs-5 fw-bold mb-1">{{ $entity->nom }}</span>
                                     @if($entity->description)
-                                        <span class="text-muted fs-8">{{ Str::limit($entity->description, 60) }}</span>
+                                        <span class="text-muted fs-8">{{ \App\Helpers\ThemeHelper::truncate($entity->description, 60) }}</span>
                                     @endif
                                 </div>
                             </td>

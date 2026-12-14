@@ -28,10 +28,8 @@ class ThemeLayoutMiddleware
 
         $this->theme->addHtmlClass('body', 'app-default');
 
-        // 2. Inclusion automatique des briques d'assets globales
-        $this->theme->addVendors(['datatables', 'fullcalendar']);
+        // 2. Inclusion des scripts de widgets Metronic (sans chat.js inutilisé)
         $this->theme->addJavascriptFile('assets/js/widgets.bundle.js');
-        $this->theme->addJavascriptFile('assets/js/custom/apps/chat/chat.js');
 
         return $next($request);
     }

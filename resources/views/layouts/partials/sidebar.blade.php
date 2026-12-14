@@ -1,10 +1,16 @@
 <!--begin::Sidebar-->
 <div id="kt_app_sidebar" class="app-sidebar flex-column" data-kt-drawer="true" data-kt-drawer-name="app-sidebar" data-kt-drawer-activate="{default: true, lg: false}" data-kt-drawer-overlay="true" data-kt-drawer-width="225px" data-kt-drawer-direction="start" data-kt-drawer-toggle="#kt_app_sidebar_mobile_toggle">
-    
+
     <!--begin::Logo-->
-    <div class="app-sidebar-logo px-6 d-flex align-items-center bg-white" id="kt_app_sidebar_logo">
-        <a href="{{ route('dashboard') }}" class="d-flex align-items-center text-white text-decoration-none">
-            <img src="{{ asset('logo.png') }}" class="h-30px h-lg-35px app-sidebar-logo-default" alt="Logo" />
+    <div class="app-sidebar-logo px-6 d-flex align-items-center gap-3" id="kt_app_sidebar_logo">
+        <a href="{{ route('dashboard') }}" class="d-flex align-items-center gap-3 text-decoration-none w-100">
+            <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-white p-1 flex-shrink-0" style="width: 38px; height: 38px;">
+                <img src="{{ asset('logo.png') }}" class="w-100 h-100" style="object-fit: contain;" alt="Logo Mairie 3ᵉ Arrondissement" />
+            </span>
+            <span class="d-flex flex-column app-sidebar-logo-default lh-sm overflow-hidden">
+                <span class="text-white fw-bold fs-6 text-truncate">Mairie du 3ᵉ</span>
+                <span class="fw-semibold fs-8 text-truncate" style="color: #F2C200;">N'Djaména</span>
+            </span>
         </a>
     </div>
     <!--end::Logo-->
@@ -12,10 +18,10 @@
     <!--begin::sidebar menu-->
     <div class="app-sidebar-menu overflow-hidden flex-column-fluid">
         <div id="kt_app_sidebar_menu_wrapper" class="app-sidebar-wrapper hover-scroll-overlay-y my-5" data-kt-scroll="true" data-kt-scroll-activate="true" data-kt-scroll-height="auto" data-kt-scroll-dependencies="#kt_app_sidebar_logo, #kt_app_sidebar_footer" data-kt-scroll-wrappers="#kt_app_sidebar_menu" data-kt-scroll-offset="5px">
-            
+
             <!--begin::Menu-->
-            <div class="menu menu-column menu-rounded menu-sub-indention px-3" id="#kt_app_sidebar_menu" data-kt-menu="true" data-kt-menu-expand="false">
-                
+            <div class="menu menu-column menu-rounded menu-sub-indention px-3" id="kt_app_sidebar_menu" data-kt-menu="true" data-kt-menu-expand="false">
+
                 <!-- Tableau de bord -->
                 <div class="menu-item">
                     <a class="menu-link {{ request()->routeIs('dashboard') ? 'active' : '' }}" href="{{ route('dashboard') }}">
@@ -23,6 +29,16 @@
                             {!! $theme->getSvgIcon('duotune/general/gen025.svg', 'svg-icon-2') !!}
                         </span>
                         <span class="menu-title">Tableau de bord</span>
+                    </a>
+                </div>
+
+                <!-- Statistiques Territoriales -->
+                <div class="menu-item">
+                    <a class="menu-link {{ request()->routeIs('statistics.*') ? 'active' : '' }}" href="{{ route('statistics.index') }}">
+                        <span class="menu-icon">
+                            {!! $theme->getSvgIcon('duotune/graphs/gra001.svg', 'svg-icon-2') !!}
+                        </span>
+                        <span class="menu-title">Statistiques Territoriales</span>
                     </a>
                 </div>
 
@@ -89,13 +105,13 @@
                         <div class="menu-item">
                             <a class="menu-link {{ request()->routeIs('paiements.*') ? 'active' : '' }}" href="{{ route('paiements.index') }}">
                                 <span class="menu-bullet"><span class="bullet bullet-dot"></span></span>
-                                <span class="menu-title">Paiements & Encaissements</span>
+                                <span class="menu-title">Paiements &amp; Encaissements</span>
                             </a>
                         </div>
                         <div class="menu-item">
                             <a class="menu-link {{ request()->routeIs('recouvrements.*') ? 'active' : '' }}" href="{{ route('recouvrements.index') }}">
                                 <span class="menu-bullet"><span class="bullet bullet-dot"></span></span>
-                                <span class="menu-title">Recouvrements & Relances</span>
+                                <span class="menu-title">Recouvrements &amp; Relances</span>
                             </a>
                         </div>
                         <div class="menu-item">
@@ -137,9 +153,20 @@
                         <span class="menu-icon">
                             {!! $theme->getSvgIcon('duotune/communication/com005.svg', 'svg-icon-2') !!}
                         </span>
-                        <span class="menu-title">Utilisateurs & RBAC</span>
+                        <span class="menu-title">Utilisateurs &amp; RBAC</span>
                     </a>
                 </div>
+
+                @can('AUDIT_VIEW')
+                <div class="menu-item">
+                    <a class="menu-link {{ request()->routeIs('audit.*') ? 'active' : '' }}" href="{{ route('audit.index') }}">
+                        <span class="menu-icon">
+                            {!! $theme->getSvgIcon('duotune/general/gen005.svg', 'svg-icon-2') !!}
+                        </span>
+                        <span class="menu-title">Journal d'Audit</span>
+                    </a>
+                </div>
+                @endcan
                 @endcan
 
                 <!-- Section : Configurations Paramétriques -->
@@ -154,7 +181,7 @@
                 <div class="menu-item menu-accordion {{ request()->routeIs('quartier.*') || request()->routeIs('carre.*') || request()->is('admin/secteur*') || request()->is('admin/avenue*') ? 'here show' : '' }}" data-kt-menu-trigger="click">
                     <span class="menu-link">
                         <span class="menu-icon">
-                            {!! $theme->getSvgIcon('duotune/maps/map012.svg', 'svg-icon-2') !!}
+                            {!! $theme->getSvgIcon('duotune/maps/map008.svg', 'svg-icon-2') !!}
                         </span>
                         <span class="menu-title">Découpage Territorial</span>
                         <span class="menu-arrow"></span>
@@ -188,7 +215,7 @@
                 </div>
 
                 <!-- Menu Déroulant : Référentiels Métiers -->
-                <div class="menu-item menu-accordion {{ request()->is('admin/besoin-prioritaire*') || request()->is('admin/source-eau*') || request()->is('admin/source-energie*') || request()->is('admin/assainissement*') || request()->is('admin/fonction*') ? 'here show' : '' }}" data-kt-menu-trigger="click">
+                <div class="menu-item menu-accordion {{ request()->is('admin/besoin-prioritaire*') || request()->is('admin/source-eau*') || request()->is('admin/source-energie*') || request()->is('admin/assainissement*') || request()->is('admin/fonction*') || request()->is('admin/type-batiment*') || request()->is('admin/type-propriete*') || request()->is('admin/categorie-activite*') || request()->is('admin/categorie-operateur*') ? 'here show' : '' }}" data-kt-menu-trigger="click">
                     <span class="menu-link">
                         <span class="menu-icon">
                             {!! $theme->getSvgIcon('duotune/coding/cod001.svg', 'svg-icon-2') !!}
@@ -219,6 +246,30 @@
                             <a class="menu-link {{ request()->is('admin/assainissement*') ? 'active' : '' }}" href="{{ url('admin/assainissement') }}">
                                 <span class="menu-bullet"><span class="bullet bullet-dot"></span></span>
                                 <span class="menu-title">Modes d'Assainissement</span>
+                            </a>
+                        </div>
+                        <div class="menu-item">
+                            <a class="menu-link {{ request()->is('admin/type-batiment*') ? 'active' : '' }}" href="{{ url('admin/type-batiment') }}">
+                                <span class="menu-bullet"><span class="bullet bullet-dot"></span></span>
+                                <span class="menu-title">Types de Bâtiment</span>
+                            </a>
+                        </div>
+                        <div class="menu-item">
+                            <a class="menu-link {{ request()->is('admin/type-propriete*') ? 'active' : '' }}" href="{{ url('admin/type-propriete') }}">
+                                <span class="menu-bullet"><span class="bullet bullet-dot"></span></span>
+                                <span class="menu-title">Types de Propriété</span>
+                            </a>
+                        </div>
+                        <div class="menu-item">
+                            <a class="menu-link {{ request()->is('admin/categorie-activite*') ? 'active' : '' }}" href="{{ url('admin/categorie-activite') }}">
+                                <span class="menu-bullet"><span class="bullet bullet-dot"></span></span>
+                                <span class="menu-title">Catégories d'Activité</span>
+                            </a>
+                        </div>
+                        <div class="menu-item">
+                            <a class="menu-link {{ request()->is('admin/categorie-operateur*') ? 'active' : '' }}" href="{{ url('admin/categorie-operateur') }}">
+                                <span class="menu-bullet"><span class="bullet bullet-dot"></span></span>
+                                <span class="menu-title">Catégories d'Opérateur</span>
                             </a>
                         </div>
                         <div class="menu-item">

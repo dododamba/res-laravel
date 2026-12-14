@@ -22,7 +22,7 @@ class FiscalDashboardController extends Controller
         $montantAttendu = (float) TaxeOperateur::where('annee_fiscale', $annee)->sum('montant_attendu');
         $montantEncaisse = (float) TaxeOperateur::where('annee_fiscale', $annee)->sum('montant_paye');
         $montantRestant = (float) TaxeOperateur::where('annee_fiscale', $annee)->sum('reste_a_payer');
-        $tauxRecouvrement = $montantAttendu > 0 ? round(($montantEncaisse / $montantAttendu) * 100, 2) : 100.0;
+        $tauxRecouvrement = $montantAttendu > 0 ? round(($montantEncaisse / $montantAttendu) * 100, 2) : 0.0;
 
         $totalOperateurs = Operateur::count();
         $operateursAJour = Operateur::whereHas('taxesAffectees', function ($q) use ($annee) {

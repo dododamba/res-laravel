@@ -93,6 +93,9 @@ Route::middleware(['auth', 'middleware' => App\Http\Middleware\ThemeLayoutMiddle
             Route::prefix($param)->name("{$param}.")->group(function () use ($controllerClass) {
                 Route::get('/', [$controllerClass, 'index'])->name('index');
                 Route::get('/create', [$controllerClass, 'create'])->name('create');
+                if (method_exists($controllerClass, 'show')) {
+                    Route::get('/{id}', [$controllerClass, 'show'])->name('show');
+                }
                 Route::post('/', [$controllerClass, 'store'])->name('store');
                 Route::get('/{id}/edit', [$controllerClass, 'edit'])->name('edit');
                 Route::put('/{id}', [$controllerClass, 'update'])->name('update');

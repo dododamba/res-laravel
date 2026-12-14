@@ -16,7 +16,8 @@
         <link href="{{ asset($css) }}" rel="stylesheet" type="text/css" />
     @endforeach
 
-    <!-- CSS Responsive Personnalisé -->
+    <!-- Charte Institutionnelle (Mairie 3e Arrondissement) & CSS Responsive -->
+    <link href="{{ asset('css/institutional-theme.css') }}" rel="stylesheet" type="text/css" />
     <link href="{{ asset('css/backoffice-responsive.css') }}" rel="stylesheet" type="text/css" />
 
     @stack('styles')

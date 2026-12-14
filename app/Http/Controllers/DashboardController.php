@@ -6,7 +6,13 @@ use App\Models\Recensement;
 use App\Models\Maison;
 use App\Models\Operateur;
 use App\Models\Agent;
+use App\Models\Affectation;
+use App\Models\AuditLog;
+use App\Models\Campagne;
+use App\Models\TaxeOperateur;
+use App\Models\Parameters\Quartier;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 
 class DashboardController extends Controller
@@ -82,7 +88,7 @@ class DashboardController extends Controller
         $montantAttendu = (float) \App\Models\TaxeOperateur::where('annee_fiscale', $anneeCourante)->sum('montant_attendu');
         $montantEncaisse = (float) \App\Models\TaxeOperateur::where('annee_fiscale', $anneeCourante)->sum('montant_paye');
         $montantRestant = (float) \App\Models\TaxeOperateur::where('annee_fiscale', $anneeCourante)->sum('reste_a_payer');
-        $tauxRecouvrement = $montantAttendu > 0 ? round(($montantEncaisse / $montantAttendu) * 100, 1) : 100.0;
+        $tauxRecouvrement = $montantAttendu > 0 ? round(($montantEncaisse / $montantAttendu) * 100, 1) : 0.0;
 
         $fiscalStats = [
             'montant_attendu' => $montantAttendu,
@@ -91,11 +97,54 @@ class DashboardController extends Controller
             'taux_recouvrement' => $tauxRecouvrement,
         ];
 
+        // 6. Espace « Mon travail » centré sur l'utilisateur connecté (zéro donnée fictive)
+        $user = Auth::user();
+        $agent = $user ? Agent::with(['fonction', 'personne'])->where('user_id', $user->id)->first() : null;
+        $isSuperviseur = $user && $user->hasRole(['ROLE_SUPER_ADMIN', 'ROLE_ADMIN', 'ROLE_SUPERVISEUR', 'ROLE_CONTROLEUR']);
+        $primaryRole = $user ? $user->roles()->first() : null;
+
+        $campagneActive = Campagne::where('statut', 'ouverte')->first() ?: Campagne::latest()->first();
+
+        $affectationQuery = Affectation::with(['quartier', 'carre', 'secteur', 'campagne', 'fonction'])
+            ->whereIn('statut', ['actif', 'Active', 'active'])
+            ->latest();
+
+        $agentAffectation = $agent
+            ? (clone $affectationQuery)->where('agent_id', $agent->id)->first()
+            : null;
+
+        $pendingHabitats = Maison::whereIn('statut', ['brouillon', 'en_attente', 'en_cours'])->count();
+        $pendingMenages = Recensement::whereIn('statut', ['brouillon', 'en_attente', 'en_cours'])->count();
+        $pendingOperateurs = Operateur::whereIn('statut', ['brouillon', 'en_attente', 'en_cours'])->count();
+        $taxesARecouvrer = TaxeOperateur::where('annee_fiscale', $anneeCourante)
+            ->whereIn('statut', ['A payer', 'Partiellement payé', 'En retard'])
+            ->count();
+
+        $recentAuditLogs = ($user && ($isSuperviseur || $user->can('AUDIT_VIEW')))
+            ? AuditLog::latest()->limit(4)->get()
+            : collect();
+
+        $monTravail = [
+            'is_superviseur' => $isSuperviseur,
+            'role_label' => $primaryRole?->name ?? ($isSuperviseur ? 'Supervision communale' : 'Agent de collecte'),
+            'campagne' => $campagneActive,
+            'agent' => $agent,
+            'affectation' => $agentAffectation,
+            'affectations_actives' => $affectationQuery->count(),
+            'quartiers_actifs' => Quartier::count(),
+            'pending_habitats' => $pendingHabitats,
+            'pending_menages' => $pendingMenages,
+            'pending_operateurs' => $pendingOperateurs,
+            'taxes_a_recouvrer' => $taxesARecouvrer,
+            'recent_audit' => $recentAuditLogs,
+        ];
+
         return view('dashboard.index', [
             'stats' => $stats,
             'fiscalStats' => $fiscalStats,
             'recentRecensements' => $recentRecensements,
             'recentMaisons' => $recentMaisons,
+            'monTravail' => $monTravail,
         ]);
     }
 

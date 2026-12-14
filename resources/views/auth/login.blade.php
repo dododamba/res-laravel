@@ -3,237 +3,219 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Connexion - Système de Recensement Communal</title>
-    
-    <!-- Metronic Bootstrap 5 Stylesheets (for structure compatibility) -->
+    <title>Connexion - Mairie du 3ᵉ Arrondissement de N'Djaména</title>
+
+    <!-- Metronic Bootstrap 5 Stylesheets & Institutional Theme -->
     <link href="{{ asset('assets/css/style.bundle.css') }}" rel="stylesheet" type="text/css" />
     <link href="{{ asset('assets/plugins/global/plugins.bundle.css') }}" rel="stylesheet" type="text/css" />
-    
-    <!-- Google Fonts - Inter & Plus Jakarta Sans -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="{{ asset('css/institutional-theme.css') }}" rel="stylesheet" type="text/css" />
 
     <style>
         body {
-            font-family: 'Plus Jakarta Sans', sans-serif;
-            background-color: #f8fafc; /* Slate 50 - Arrière-plan clair, propre, sans dégradé */
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--inst-fond, #F1F3F5);
             min-height: 100vh;
             display: flex;
             align-items: center;
             justify-content: center;
-            color: #0f172a; /* Slate 900 */
+            color: var(--inst-encre, #101B33);
             margin: 0;
-            padding: 0;
+            padding: 1rem;
         }
 
         .login-card {
-            background-color: #ffffff;
-            border-radius: 0.75rem; /* Clean rounded-xl */
-            border: 1px solid #e2e8f0; /* Slate 200 - Bordure fine minimaliste */
-            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -2px rgba(0, 0, 0, 0.05); /* Tailwind shadow-md soft */
+            background-color: var(--inst-carte, #FFFFFF);
+            border-radius: 12px;
+            border: 1px solid var(--inst-bordure, #E2E5E9);
+            box-shadow: 0 2px 8px rgba(16, 27, 51, 0.06);
             width: 100%;
-            max-width: 450px;
-            padding: 2.5rem;
-            transition: all 0.2s ease-in-out;
+            max-width: 440px;
+            padding: 2.25rem;
+        }
+
+        .brand-logo-wrap {
+            width: 84px;
+            height: 84px;
+            border-radius: 50%;
+            background-color: #FFFFFF;
+            border: 1px solid var(--inst-bordure, #E2E5E9);
+            box-shadow: 0 2px 8px rgba(16, 27, 51, 0.05);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 10px;
+            margin-bottom: 1.25rem;
         }
 
         .brand-logo {
-            height: 56px;
-            width: auto;
-            margin-bottom: 1.5rem;
-            transition: transform 0.2s ease;
-        }
-
-        .brand-logo:hover {
-            transform: scale(1.03);
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
         }
 
         .form-label {
-            font-size: 0.875rem; /* text-sm */
-            font-weight: 600; /* font-semibold */
-            color: #334155; /* Slate 700 */
+            font-size: 0.875rem;
+            font-weight: 600;
+            color: var(--inst-encre, #101B33);
             margin-bottom: 0.5rem;
             display: block;
         }
 
         .form-control {
-            background-color: #ffffff;
-            border: 1px solid #cbd5e1; /* Slate 300 */
-            border-radius: 0.5rem; /* rounded-lg */
-            padding: 0.625rem 0.875rem; /* standard size */
-            font-size: 0.875rem;
-            color: #0f172a;
-            transition: all 0.15s ease-in-out;
+            background-color: var(--inst-fond, #F1F3F5);
+            border: 1px solid var(--inst-bordure, #E2E5E9);
+            border-radius: 10px;
+            padding: 0.7rem 0.9rem;
+            min-height: 46px;
+            font-size: 0.9375rem;
+            color: var(--inst-encre, #101B33);
+            transition: border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1);
             box-shadow: none !important;
         }
 
         .form-control::placeholder {
-            color: #94a3b8; /* Slate 400 */
+            color: var(--inst-texte-sec, #5C6270);
+            opacity: 0.75;
         }
 
         .form-control:focus {
-            background-color: #ffffff;
-            border-color: #6366f1; /* Tailwind Indigo 500 - Focus standard */
-            box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.1) !important; /* Indigo halo soft */
+            background-color: #FFFFFF;
+            border-color: var(--inst-encre, #101B33);
+            box-shadow: 0 0 0 3px rgba(16, 27, 51, 0.12) !important;
         }
 
         .form-check-input {
             border-radius: 0.25rem;
-            border-color: #cbd5e1;
+            border-color: var(--inst-bordure, #E2E5E9);
         }
 
         .form-check-input:checked {
-            background-color: #6366f1; /* Indigo 500 */
-            border-color: #6366f1;
+            background-color: var(--inst-encre, #101B33);
+            border-color: var(--inst-encre, #101B33);
         }
 
-        .btn-primary {
-            background-color: #4f46e5; /* Tailwind Indigo 600 */
-            border: 1px solid #4f46e5;
-            border-radius: 0.5rem; /* rounded-lg */
+        .btn-login-submit {
+            min-height: 48px;
+            background-color: var(--inst-encre, #101B33);
+            border: 1px solid var(--inst-encre, #101B33);
+            border-radius: 12px;
             padding: 0.75rem 1.5rem;
-            font-size: 0.875rem;
+            font-size: 0.9375rem;
             font-weight: 600;
-            color: #ffffff;
-            transition: all 0.15s ease-in-out;
+            color: #FFFFFF;
             cursor: pointer;
-            box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05) !important; /* Tailwind shadow-sm */
+            transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1), background-color 160ms cubic-bezier(0.23, 1, 0.32, 1);
         }
 
-        .btn-primary:hover {
-            background-color: #4338ca; /* Tailwind Indigo 700 */
-            border-color: #4338ca;
+        .btn-login-submit:hover {
+            background-color: var(--inst-encre-hover, #0B1426);
         }
 
-        .btn-primary:active {
-            background-color: #3730a3; /* Indigo 800 */
-            border-color: #3730a3;
+        .btn-login-submit:active {
+            transform: scale(0.97);
         }
 
-        .link-primary {
-            color: #4f46e5; /* Indigo 600 */
-            font-weight: 600;
-            font-size: 0.8125rem; /* text-xs+ */
-            text-decoration: none;
-            transition: color 0.15s ease;
+        .login-subtitle {
+            color: var(--inst-texte-sec, #5C6270);
         }
 
-        .link-primary:hover {
-            color: #4338ca; /* Indigo 700 */
-            text-decoration: underline;
-        }
-
-        /* Soft Slate & Emerald/Rose Alerts inspired by Tailwind */
-        .alert-success {
-            background-color: #f0fdf4; /* Emerald 50 */
-            border: 1px solid #bbf7d0; /* Emerald 200 */
-            border-radius: 0.5rem;
-            color: #15803d; /* Emerald 700 */
+        .alert-inst-success {
+            background-color: rgba(30, 142, 90, 0.12);
+            border: 1px solid rgba(30, 142, 90, 0.3);
+            border-radius: 10px;
+            color: #1E8E5A;
             padding: 0.875rem;
-            font-size: 0.8125rem;
+            font-size: 0.875rem;
             font-weight: 500;
         }
 
-        .alert-danger {
-            background-color: #fef2f2; /* Rose 50 */
-            border: 1px solid #fecdd3; /* Rose 200 */
-            border-radius: 0.5rem;
-            color: #be123c; /* Rose 700 */
+        .alert-inst-danger {
+            background-color: rgba(214, 69, 69, 0.12);
+            border: 1px solid rgba(214, 69, 69, 0.3);
+            border-radius: 10px;
+            color: #B42318;
             padding: 0.875rem;
-            font-size: 0.8125rem;
+            font-size: 0.875rem;
             font-weight: 500;
-        }
-
-        .text-slate-500 {
-            color: #64748b; /* Slate 500 */
         }
     </style>
 </head>
 <body>
 
-    <div class="d-flex flex-column align-items-center justify-content-center w-100 p-6">
-        
+    <div class="d-flex flex-column align-items-center justify-content-center w-100 p-3">
         <!--begin::Card wrapper-->
         <div class="login-card">
-            
             <!--begin::Form-->
-            <form class="form w-100" novalidate="novalidate" id="kt_sign_in_form" method="POST" action="{{ route('login') }}">
+            <form class="form w-100" id="kt_sign_in_form" method="POST" action="{{ route('login') }}">
                 @csrf
 
                 <!--begin::Header-->
                 <div class="text-center mb-8">
-                    <!--Logo Officiel-->
-                    <div>
-                        <img alt="Logo" src="{{ asset('logo.png') }}" class="brand-logo" />
+                    <div class="brand-logo-wrap">
+                        <img alt="Logo Mairie du 3ᵉ Arrondissement" src="{{ asset('logo.png') }}" class="brand-logo" />
                     </div>
-                    <!--Titres épurés-->
-                    <h1 class="text-slate-900 fw-extrabolder mb-1 fs-3">Connexion</h1>
-                    <p class="text-slate-500 fw-medium fs-6">Recensement Territorial & Cartographie</p>
+                    <h1 class="fw-bolder mb-1 fs-3" style="color: var(--inst-encre, #101B33);">Administration Communale</h1>
+                    <p class="login-subtitle fw-medium fs-6 mb-0">Mairie du 3ᵉ Arrondissement — N'Djaména</p>
                 </div>
                 <!--end::Header-->
 
                 <!-- Alertes de validations ou flashs -->
                 @if(session('success'))
-                    <div class="alert alert-success d-flex align-items-center mb-6">
-                        <span class="fw-bold">{{ session('success') }}</span>
+                    <div class="alert-inst-success d-flex align-items-center mb-6" role="status">
+                        <span class="fw-semibold">{{ session('success') }}</span>
                     </div>
                 @endif
 
                 @if($errors->any())
-                    <div class="alert alert-danger mb-6">
+                    <div class="alert-inst-danger mb-6" role="alert">
                         <div class="d-flex flex-column">
                             @foreach ($errors->all() as $error)
-                                <span class="fw-bold mb-1">{{ $error }}</span>
+                                <span class="fw-semibold mb-1">{{ $error }}</span>
                             @endforeach
                         </div>
                     </div>
                 @endif
 
-                <!-- Champ : Email (Identifiant) -->
+                <!-- Champ : Email -->
                 <div class="mb-5">
-                    <label class="form-label">Adresse Email</label>
-                    <input class="form-control" type="email" placeholder="agent@commune.gov" name="email" value="{{ old('email') }}" required autocomplete="off" />
+                    <label class="form-label" for="login_email">Adresse Email</label>
+                    <input id="login_email" class="form-control" type="email" placeholder="agent@recensement.gov" name="email" value="{{ old('email') }}" required autocomplete="username" />
                 </div>
 
                 <!-- Champ : Mot de passe -->
                 <div class="mb-5">
-                    <div class="d-flex flex-stack justify-content-between mb-2">
-                        <label class="form-label mb-0">Mot de passe</label>
-                        <a href="#" class="link-primary">Mot de passe oublié ?</a>
-                    </div>
-                    <input class="form-control" type="password" placeholder="••••••••" name="password" required autocomplete="off" />
+                    <label class="form-label" for="login_password">Mot de passe</label>
+                    <input id="login_password" class="form-control" type="password" placeholder="Saisissez votre mot de passe" name="password" required autocomplete="current-password" />
                 </div>
 
                 <!-- Option : Se souvenir de moi -->
-                <div class="mb-6">
-                    <label class="form-check form-check-custom form-check-solid d-flex align-items-center cursor-pointer">
+                <div class="mb-6 d-flex align-items-center justify-content-between">
+                    <label class="form-check form-check-custom form-check-solid d-flex align-items-center cursor-pointer" for="remember">
                         <input class="form-check-input" type="checkbox" name="remember" id="remember" />
-                        <span class="form-check-label text-slate-500 fw-semibold fs-6 ms-2 user-select-none">Se souvenir de moi</span>
+                        <span class="form-check-label login-subtitle fw-semibold fs-6 ms-2 user-select-none">Se souvenir de moi</span>
                     </label>
                 </div>
 
                 <!-- Bouton de Soumission principal -->
                 <div class="d-grid">
-                    <button type="submit" id="kt_sign_in_submit" class="btn btn-primary w-100">
+                    <button type="submit" id="kt_sign_in_submit" class="btn-login-submit w-100">
                         Se connecter
                     </button>
                 </div>
 
+                <p class="text-center login-subtitle fs-8 mt-5 mb-0">
+                    En cas de perte d'accès, contactez l'administrateur système.
+                </p>
             </form>
             <!--end::Form-->
-
         </div>
         <!--end::Card wrapper-->
 
-        <!-- Footer épuré discret -->
-        <div class="text-center mt-8 text-slate-500 fs-7 fw-medium">
-            Mairie Commune &copy; {{ date('Y') }} - Tous droits réservés.
+        <div class="text-center mt-6 login-subtitle fs-7 fw-medium">
+            Mairie du 3ᵉ Arrondissement de N'Djaména &copy; {{ date('Y') }}
         </div>
-
     </div>
 
-    <!-- Scripts de base Metronic -->
     <script src="{{ asset('assets/plugins/global/plugins.bundle.js') }}"></script>
     <script src="{{ asset('assets/js/scripts.bundle.js') }}"></script>
 </body>

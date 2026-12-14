@@ -76,4 +76,15 @@ class ThemeHelper
     public function getJavascriptFiles(): array { return $this->javascriptFiles; }
     public function getCssFiles(): array { return $this->cssFiles; }
     public function getVendors(): array { return $this->vendors; }
+
+    public static function truncate(?string $value, int $limit = 60, string $end = '...'): string
+    {
+        if ($value === null || $value === '') {
+            return '';
+        }
+        if (mb_strlen($value, 'UTF-8') <= $limit) {
+            return $value;
+        }
+        return rtrim(mb_substr($value, 0, $limit, 'UTF-8')) . $end;
+    }
 }

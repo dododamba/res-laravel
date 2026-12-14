@@ -15,14 +15,14 @@
 <!--begin::Statistiques Widgets-->
 <div class="row g-5 mb-6">
     <!-- Total Quartiers -->
-    <div class="col-md-3">
-        <div class="card card-flush bg-light-primary border-0 p-5 shadow-sm">
+    <div class="col-6 col-md-3">
+        <div class="card card-flush bg-white border p-5 shadow-sm h-100">
             <div class="d-flex align-items-center">
-                <div class="symbol symbol-45px symbol-circle me-4 bg-primary text-white d-flex align-items-center justify-content-center" style="width: 45px; height: 45px;">
+                <div class="symbol symbol-45px symbol-circle me-4 bg-primary text-white d-flex align-items-center justify-content-center flex-shrink-0" style="width: 45px; height: 45px;">
                     <i class="fas fa-map-marked-alt text-white fs-4"></i>
                 </div>
                 <div>
-                    <h3 class="fw-bold text-gray-800 mb-0 fs-2">{{ $stats['total_quartiers'] }}</h3>
+                    <h3 class="fw-bold text-gray-900 mb-0 fs-2 tabular-nums">{{ $stats['total_quartiers'] }}</h3>
                     <span class="text-muted fs-7 fw-semibold">Total Quartiers</span>
                 </div>
             </div>
@@ -30,14 +30,14 @@
     </div>
 
     <!-- Total Carrés -->
-    <div class="col-md-3">
-        <div class="card card-flush bg-light-success border-0 p-5">
+    <div class="col-6 col-md-3">
+        <div class="card card-flush bg-white border p-5 shadow-sm h-100">
             <div class="d-flex align-items-center">
-                <div class="symbol symbol-45px symbol-circle me-3 bg-success text-white d-flex align-items-center justify-content-center" style="width: 45px; height: 45px;">
-                    <i class="fas fa-th text-white fs-4"></i>
+                <div class="symbol symbol-45px symbol-circle me-3 bg-light-success text-success d-flex align-items-center justify-content-center flex-shrink-0" style="width: 45px; height: 45px;">
+                    <i class="fas fa-th text-success fs-4"></i>
                 </div>
                 <div>
-                    <h3 class="fw-bold text-gray-800 mb-0 fs-2">{{ $stats['total_carres'] }}</h3>
+                    <h3 class="fw-bold text-gray-900 mb-0 fs-2 tabular-nums">{{ $stats['total_carres'] }}</h3>
                     <span class="text-muted fs-7 fw-semibold">Total Carrés</span>
                 </div>
             </div>
@@ -45,14 +45,14 @@
     </div>
 
     <!-- Délégués -->
-    <div class="col-md-3">
-        <div class="card card-flush bg-light-info border-0 p-5">
+    <div class="col-6 col-md-3">
+        <div class="card card-flush bg-white border p-5 shadow-sm h-100">
             <div class="d-flex align-items-center">
-                <div class="symbol symbol-45px symbol-circle me-3 bg-info text-white d-flex align-items-center justify-content-center" style="width: 50px; height: 50px;">
-                    <i class="fas fa-user-shield text-white fs-4"></i>
+                <div class="symbol symbol-45px symbol-circle me-3 bg-light-primary text-primary d-flex align-items-center justify-content-center flex-shrink-0" style="width: 45px; height: 45px;">
+                    <i class="fas fa-user-shield text-primary fs-4"></i>
                 </div>
                 <div>
-                    <h3 class="fw-bold text-gray-800 mb-0 fs-2">{{ $stats['total_delegues'] }}</h3>
+                    <h3 class="fw-bold text-gray-900 mb-0 fs-2 tabular-nums">{{ $stats['total_delegues'] }}</h3>
                     <span class="text-muted fs-7 fw-semibold">Délégués Actifs</span>
                 </div>
             </div>
@@ -60,14 +60,14 @@
     </div>
 
     <!-- Chefs de Carrés -->
-    <div class="col-md-3">
-        <div class="card card-flush bg-light-warning border-0 p-5">
+    <div class="col-6 col-md-3">
+        <div class="card card-flush bg-white border p-5 shadow-sm h-100">
             <div class="d-flex align-items-center">
-                <div class="symbol symbol-45px symbol-circle me-3 bg-warning text-white d-flex align-items-center justify-content-center" style="width: 50px; height: 50px;">
-                    <i class="fas fa-users-cog text-white fs-4"></i>
+                <div class="symbol symbol-45px symbol-circle me-3 bg-light-warning text-warning d-flex align-items-center justify-content-center flex-shrink-0" style="width: 45px; height: 45px;">
+                    <i class="fas fa-users-cog text-warning fs-4"></i>
                 </div>
                 <div>
-                    <h3 class="fw-bold text-gray-800 mb-0 fs-2">{{ $stats['total_chefs'] }}</h3>
+                    <h3 class="fw-bold text-gray-900 mb-0 fs-2 tabular-nums">{{ $stats['total_chefs'] }}</h3>
                     <span class="text-muted fs-7 fw-semibold">Chefs de Carrés</span>
                 </div>
             </div>

@@ -5,8 +5,8 @@
 @section('page_subtitle', 'Consolidation dynamique : Global → Quartiers → Carrés → Fiches de collecte')
 
 @section('actions')
-    <span class="badge bg-primary text-white fs-7 fw-bold px-4 py-3 shadow-sm">
-        <i class="bi bi-shield-lock-fill text-white me-2"></i>
+    <span class="badge badge-light-primary fs-7 fw-bold px-4 py-3">
+        <i class="fas fa-shield-alt me-2"></i>
         Périmètre : {{ $globalStats['scope'] === 'global' ? 'Municipal Global' : 'Agent Affecté' }}
     </span>
 @endsection
@@ -14,12 +14,12 @@
 @section('content')
 
 <!--begin::Row - KPI Cards (Niveau 1)-->
-<div class="row g-5 g-xl-10 mb-5 mb-xl-10">
+<div class="row g-5 g-xl-6 mb-5 mb-xl-8">
     <!-- Total Population -->
-    <div class="col-md-4 col-xl-2">
-        <div class="card bg-body border-0 shadow-sm h-md-100">
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="card card-flush shadow-sm h-md-100">
             <div class="card-body d-flex flex-column justify-content-between">
-                <span class="fs-7 fw-semibold text-gray-500 text-uppercase">Population</span>
+                <span class="fs-7 fw-semibold text-muted text-uppercase">Population</span>
                 <span class="fs-2hx fw-bolder text-gray-900 my-2">{{ number_format($globalStats['total_population']) }}</span>
                 <span class="text-muted fs-8">Personnes recensées</span>
             </div>
@@ -27,57 +27,57 @@
     </div>
 
     <!-- Total Ménages -->
-    <div class="col-md-4 col-xl-2">
-        <div class="card bg-body border-0 shadow-sm h-md-100" style="border-left: 4px solid #F2C200 !important;">
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="card card-flush shadow-sm h-md-100">
             <div class="card-body d-flex flex-column justify-content-between">
-                <span class="fs-7 fw-semibold text-gray-500 text-uppercase">Ménages</span>
-                <span class="fs-2hx fw-bolder text-warning my-2">{{ number_format($globalStats['total_menages']) }}</span>
+                <span class="fs-7 fw-semibold text-muted text-uppercase">Ménages</span>
+                <span class="fs-2hx fw-bolder my-2" style="color: var(--inst-avertissement-text, #8A6100);">{{ number_format($globalStats['total_menages']) }}</span>
                 <span class="text-muted fs-8">Fiches Familles</span>
             </div>
         </div>
     </div>
 
     <!-- Total Habitats -->
-    <div class="col-md-4 col-xl-2">
-        <div class="card bg-body border-0 shadow-sm h-md-100" style="border-left: 4px solid #0033A0 !important;">
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="card card-flush shadow-sm h-md-100">
             <div class="card-body d-flex flex-column justify-content-between">
-                <span class="fs-7 fw-semibold text-gray-500 text-uppercase">Habitats</span>
+                <span class="fs-7 fw-semibold text-muted text-uppercase">Habitats</span>
                 <span class="fs-2hx fw-bolder text-primary my-2">{{ number_format($globalStats['total_habitats']) }}</span>
-                <span class="text-muted fs-8">Parcelles & Maisons</span>
+                <span class="text-muted fs-8">Parcelles &amp; Maisons</span>
             </div>
         </div>
     </div>
 
     <!-- Total Opérateurs -->
-    <div class="col-md-4 col-xl-2">
-        <div class="card bg-body border-0 shadow-sm h-md-100" style="border-left: 4px solid #D64545 !important;">
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="card card-flush shadow-sm h-md-100">
             <div class="card-body d-flex flex-column justify-content-between">
-                <span class="fs-7 fw-semibold text-gray-500 text-uppercase">Opérateurs</span>
+                <span class="fs-7 fw-semibold text-muted text-uppercase">Opérateurs</span>
                 <span class="fs-2hx fw-bolder text-danger my-2">{{ number_format($globalStats['total_operateurs']) }}</span>
-                <span class="text-muted fs-8">Commerces & Entr.</span>
+                <span class="text-muted fs-8">Commerces &amp; Entr.</span>
             </div>
         </div>
     </div>
 
     <!-- Recettes Encaissées -->
-    <div class="col-md-4 col-xl-2">
-        <div class="card bg-body border-0 shadow-sm h-md-100" style="border-left: 4px solid #166534 !important;">
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="card card-flush shadow-sm h-md-100">
             <div class="card-body d-flex flex-column justify-content-between">
-                <span class="fs-7 fw-semibold text-gray-500 text-uppercase">Recettes Taxes</span>
-                <span class="fs-2hx fw-bolder text-success my-2">{{ number_format($globalStats['montant_encaisse']) }} F</span>
+                <span class="fs-7 fw-semibold text-muted text-uppercase">Recettes Taxes</span>
+                <span class="fw-bolder text-success my-2 text-nowrap tabular-nums" style="font-size: clamp(1.1rem, 1.35vw, 1.6rem);">{{ number_format($globalStats['montant_encaisse']) }} F</span>
                 <span class="text-muted fs-8">{{ number_format($globalStats['total_paiements']) }} paiements</span>
             </div>
         </div>
     </div>
 
     <!-- Global Progression -->
-    <div class="col-md-4 col-xl-2">
-        <div class="card bg-body border-0 shadow-sm h-md-100">
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="card card-flush shadow-sm h-md-100">
             <div class="card-body d-flex flex-column justify-content-between">
-                <span class="fs-7 fw-semibold text-gray-500 text-uppercase">Progression</span>
-                <span class="fs-2hx fw-bolder text-info my-2">{{ $globalStats['progression'] }}%</span>
-                <div class="progress h-6px w-100 bg-light-info">
-                    <div class="progress-bar bg-info" role="progressbar" style="width: {{ $globalStats['progression'] }}%"></div>
+                <span class="fs-7 fw-semibold text-muted text-uppercase">Progression</span>
+                <span class="fs-2hx fw-bolder text-primary my-2">{{ $globalStats['progression'] }}%</span>
+                <div class="progress h-6px w-100 bg-light-primary">
+                    <div class="progress-bar bg-primary" role="progressbar" style="width: {{ min(100, $globalStats['progression']) }}%"></div>
                 </div>
             </div>
         </div>
@@ -107,7 +107,7 @@
                                 <th class="min-w-100px text-center">Total Fiches</th>
                                 <th class="min-w-120px text-center">Recouvrement</th>
                                 <th class="min-w-120px text-center">Progression</th>
-                                <th class="min-w-100px text-end pe-4 rounded-end">Action</th>
+                                <th class="min-w-120px text-end pe-4 rounded-end">Action</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -116,7 +116,7 @@
                                     <td class="ps-4">
                                         <div class="d-flex align-items-center">
                                             <div class="symbol symbol-40px symbol-circle bg-light-primary me-3">
-                                                <span class="symbol-label fw-bolder text-primary">{{ substr($q['nom'], 0, 2) }}</span>
+                                                <span class="symbol-label fw-bolder text-primary">{{ mb_substr($q['nom'], 0, 2, 'UTF-8') }}</span>
                                             </div>
                                             <div class="d-flex flex-column">
                                                 <span class="text-gray-900 fw-bold fs-6">{{ $q['nom'] }}</span>
@@ -125,17 +125,17 @@
                                         </div>
                                     </td>
                                     <td class="text-center">
-                                        <span class="badge bg-light-warning text-warning-shade fs-7 fw-bold px-3 py-2" style="color: #B45309; background: #FEF3C7;">
+                                        <span class="badge badge-light-warning fs-7 fw-bold px-3 py-2">
                                             {{ number_format($q['menages']) }}
                                         </span>
                                     </td>
                                     <td class="text-center">
-                                        <span class="badge bg-light-primary text-primary fs-7 fw-bold px-3 py-2">
+                                        <span class="badge badge-light-primary fs-7 fw-bold px-3 py-2">
                                             {{ number_format($q['habitats']) }}
                                         </span>
                                     </td>
                                     <td class="text-center">
-                                        <span class="badge bg-light-danger text-danger fs-7 fw-bold px-3 py-2">
+                                        <span class="badge badge-light-danger fs-7 fw-bold px-3 py-2">
                                             {{ number_format($q['operateurs']) }}
                                         </span>
                                     </td>
@@ -150,19 +150,19 @@
                                         <div class="d-flex align-items-center justify-content-center flex-column">
                                             <span class="text-gray-900 fw-bold fs-7 mb-1">{{ $q['progression'] }}%</span>
                                             <div class="progress h-6px w-80px bg-light-primary">
-                                                <div class="progress-bar bg-primary" role="progressbar" style="width: {{ $q['progression'] }}%"></div>
+                                                <div class="progress-bar bg-primary" role="progressbar" style="width: {{ min(100, $q['progression']) }}%"></div>
                                             </div>
                                         </div>
                                     </td>
                                     <td class="text-end pe-4">
-                                        <button type="button" class="btn btn-sm btn-light-primary" onclick="loadCarres({{ $q['id'] }}, '{{ addslashes($q['nom']) }}')">
-                                            <i class="bi bi-diagram-3 me-1"></i> Voir Carrés (Niveau 3)
+                                        <button type="button" class="btn btn-sm btn-light-primary" onclick="loadCarres('{{ $q['id'] }}', '{{ addslashes($q['nom']) }}')">
+                                            <i class="fas fa-sitemap me-1"></i> Voir Carrés
                                         </button>
                                     </td>
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="8" class="text-center text-muted py-5">Aucun quartier disponible dans votre périmètre d'accès.</td>
+                                    <td colspan="8" class="text-center text-muted py-10">Aucun quartier disponible dans votre périmètre d'accès.</td>
                                 </tr>
                             @endforelse
                         </tbody>
@@ -180,7 +180,7 @@
         <div class="modal-content">
             <div class="modal-header bg-primary text-white">
                 <h5 class="modal-title text-white" id="carresModalTitle">Carrés du Quartier</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fermer"></button>
             </div>
             <div class="modal-body p-6">
                 <div id="carresLoading" class="text-center py-5">
@@ -188,6 +188,9 @@
                         <span class="visually-hidden">Chargement...</span>
                     </div>
                     <p class="text-muted mt-2">Chargement des données du carré...</p>
+                </div>
+                <div id="carresError" class="alert alert-danger d-none" role="alert">
+                    Impossible de charger les carrés de ce quartier. Veuillez réessayer.
                 </div>
                 <div id="carresContent" class="d-none">
                     <div class="table-responsive">
@@ -210,7 +213,7 @@
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Fermer</button>
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Fermer</button>
             </div>
         </div>
     </div>
@@ -224,6 +227,7 @@
     function loadCarres(quartierId, quartierNom) {
         document.getElementById('carresModalTitle').innerText = 'Statistiques Carrés (Niveau 3) — Quartier ' + quartierNom;
         document.getElementById('carresLoading').classList.remove('d-none');
+        document.getElementById('carresError').classList.add('d-none');
         document.getElementById('carresContent').classList.add('d-none');
 
         var modal = new bootstrap.Modal(document.getElementById('carresModal'));
@@ -235,11 +239,14 @@
                 'Accept': 'application/json'
             }
         })
-        .then(response => response.json())
-        .then(res => {
+        .then(function(response) {
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            return response.json();
+        })
+        .then(function(res) {
             document.getElementById('carresLoading').classList.add('d-none');
             document.getElementById('carresContent').classList.remove('d-none');
-            
+
             var tbody = document.getElementById('carresTableBody');
             tbody.innerHTML = '';
 
@@ -248,15 +255,15 @@
                     var tr = document.createElement('tr');
                     tr.innerHTML = `
                         <td class="ps-4 fw-bold text-gray-900">${c.nom} ${c.code ? '<span class="text-muted fs-8">(' + c.code + ')</span>' : ''}</td>
-                        <td class="text-center"><span class="badge bg-light-warning text-dark">${c.menages}</span></td>
-                        <td class="text-center"><span class="badge bg-light-primary text-primary">${c.habitats}</span></td>
-                        <td class="text-center"><span class="badge bg-light-danger text-danger">${c.operateurs}</span></td>
+                        <td class="text-center"><span class="badge badge-light-warning">${c.menages}</span></td>
+                        <td class="text-center"><span class="badge badge-light-primary">${c.habitats}</span></td>
+                        <td class="text-center"><span class="badge badge-light-danger">${c.operateurs}</span></td>
                         <td class="text-center fw-bold">${c.fiches_collectees}</td>
-                        <td class="text-center text-success fw-bold">${new Intl.NumberFormat().format(c.montantEncaisse)} FCFA</td>
+                        <td class="text-center text-success fw-bold">${new Intl.NumberFormat('fr-FR').format(c.montantEncaisse)} FCFA</td>
                         <td class="text-center">
                             <span class="fw-bold">${c.progression}%</span>
                             <div class="progress h-6px bg-light-primary mt-1">
-                                <div class="progress-bar bg-primary" style="width: ${c.progression}%"></div>
+                                <div class="progress-bar bg-primary" style="width: ${Math.min(100, c.progression)}%"></div>
                             </div>
                         </td>
                     `;
@@ -266,9 +273,9 @@
                 tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">Aucun carré répertorié dans ce quartier.</td></tr>';
             }
         })
-        .catch(err => {
+        .catch(function() {
             document.getElementById('carresLoading').classList.add('d-none');
-            alert('Erreur lors du chargement des carrés');
+            document.getElementById('carresError').classList.remove('d-none');
         });
     }
 </script>

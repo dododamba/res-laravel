@@ -126,22 +126,23 @@
 }
 
 @media (max-width: 575.98px) {
-    /* Réduire la taille des boutons d'action dans les tables */
+    /* Conserver des cibles tactiles accessibles (>= 44px) sur mobile */
     .table .btn-icon.btn-sm {
-        width: 28px;
-        height: 28px;
-        min-height: 28px;
+        min-width: 44px;
+        min-height: 44px;
+        width: 44px;
+        height: 44px;
     }
 
     /* Réduire font-size des badges dans les tables */
     .table .badge {
-        font-size: 0.7rem;
+        font-size: 0.75rem;
     }
 
-    /* Compacter les cellules */
+    /* Compacter les cellules sans casser l'alignement */
     .table td,
     .table th {
-        padding: 0.5rem 0.4rem;
+        padding: 0.65rem 0.5rem;
     }
 }
 
@@ -178,14 +179,33 @@
     }
 
     .page-item .page-link {
-        padding: 0.35rem 0.6rem;
-        font-size: 0.8rem;
+        min-width: 44px;
+        min-height: 44px;
+        padding: 0.5rem 0.75rem;
+        font-size: 0.875rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
     }
 }
 
 /* ─── FOOTER RESPONSIVE ─────────────────────────────────────────────────────── */
 
-@media (max-width: 767.98px) {
+@media (max-width: 768px) {
+    .btn.btn-sm,
+    .btn.btn-icon.btn-sm {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    #kt_app_footer .menu .menu-link {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+    }
+
     #kt_app_footer .app-container {
         flex-direction: column !important;
         align-items: center !important;

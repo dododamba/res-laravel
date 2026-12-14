@@ -6,7 +6,7 @@
 
 @section('actions')
     <form method="GET" action="{{ route('fiscalite.dashboard') }}" class="d-flex align-items-center gap-2">
-        <select name="annee" class="form-select form-select-solid form-select-sm w-125px" onchange="this.form.submit()">
+        <select name="annee" aria-label="Année fiscale" class="form-select form-select-solid form-select-sm w-130px" onchange="this.form.submit()">
             @foreach([2026, 2025, 2024] as $yr)
                 <option value="{{ $yr }}" {{ $annee == $yr ? 'selected' : '' }}>Année {{ $yr }}</option>
             @endforeach
@@ -19,11 +19,11 @@
 <!-- Row 1: KPI Cards -->
 <div class="row g-5 g-xl-10 mb-5 mb-xl-10">
     <!-- Montant Attendu -->
-    <div class="col-md-3">
-        <div class="card card-flush bg-body border-0 shadow-sm h-md-100">
+    <div class="col-6 col-md-3">
+        <div class="card card-flush shadow-sm h-md-100">
             <div class="card-body d-flex flex-column justify-content-between">
                 <div class="d-flex flex-stack justify-content-between mb-3">
-                    <span class="fs-6 fw-semibold text-gray-500">Montant Attendu</span>
+                    <span class="fs-6 fw-semibold text-muted">Montant Attendu</span>
                     <div class="symbol symbol-40px symbol-circle bg-light-primary">
                         <span class="symbol-label">{!! $theme->getSvgIcon('duotune/finance/fin008.svg', 'svg-icon-2x text-primary') !!}</span>
                     </div>
@@ -35,27 +35,29 @@
     </div>
 
     <!-- Montant Encaissé -->
-    <div class="col-md-3">
-        <div class="card card-flush bg-success text-white h-md-100 shadow-sm">
+    <div class="col-6 col-md-3">
+        <div class="card card-flush text-white h-md-100 shadow-sm" style="background-color: #166E45 !important;">
             <div class="card-body d-flex flex-column justify-content-between">
                 <div class="d-flex flex-stack justify-content-between mb-3">
-                    <span class="fs-6 fw-semibold opacity-75 text-white">Montant Encaissé</span>
-                    <div class="symbol symbol-40px symbol-circle bg-white bg-opacity-20">
-                        <span class="symbol-label">{!! $theme->getSvgIcon('duotune/finance/fin002.svg', 'svg-icon-2x text-white') !!}</span>
+                    <span class="fs-6 fw-semibold text-white" style="opacity: 0.9;">Montant Encaissé</span>
+                    <div class="symbol symbol-40px symbol-circle" style="background-color: rgba(255, 255, 255, 0.22);">
+                        <span class="symbol-label" style="background: transparent !important;">
+                            <i class="fas fa-coins text-white fs-4"></i>
+                        </span>
                     </div>
                 </div>
-                <span class="fs-2hx fw-bold text-white lh-1 ls-n2">{{ number_format($montantEncaisse) }} FCFA</span>
-                <span class="text-white opacity-75 fs-7 mt-2">Taux de recouvrement : <strong>{{ $tauxRecouvrement }}%</strong></span>
+                <span class="fs-2hx fw-bold text-white lh-1 ls-n2 tabular-nums">{{ number_format($montantEncaisse) }} FCFA</span>
+                <span class="text-white fs-7 mt-2" style="opacity: 0.9;">Taux de recouvrement : <strong>{{ $tauxRecouvrement }}%</strong></span>
             </div>
         </div>
     </div>
 
     <!-- Montant Restant à Recouvrer -->
-    <div class="col-md-3">
-        <div class="card card-flush bg-body border-0 shadow-sm h-md-100">
+    <div class="col-6 col-md-3">
+        <div class="card card-flush shadow-sm h-md-100">
             <div class="card-body d-flex flex-column justify-content-between">
                 <div class="d-flex flex-stack justify-content-between mb-3">
-                    <span class="fs-6 fw-semibold text-gray-500">Reste à Payer</span>
+                    <span class="fs-6 fw-semibold text-muted">Reste à Payer</span>
                     <div class="symbol symbol-40px symbol-circle bg-light-danger">
                         <span class="symbol-label">{!! $theme->getSvgIcon('duotune/general/gen044.svg', 'svg-icon-2x text-danger') !!}</span>
                     </div>
@@ -67,11 +69,11 @@
     </div>
 
     <!-- Opérateurs à Jour vs En Retard -->
-    <div class="col-md-3">
-        <div class="card card-flush bg-body border-0 shadow-sm h-md-100">
+    <div class="col-6 col-md-3">
+        <div class="card card-flush shadow-sm h-md-100">
             <div class="card-body d-flex flex-column justify-content-between">
                 <div class="d-flex flex-stack justify-content-between mb-3">
-                    <span class="fs-6 fw-semibold text-gray-500">Civisme Fiscal</span>
+                    <span class="fs-6 fw-semibold text-muted">Civisme Fiscal</span>
                     <div class="symbol symbol-40px symbol-circle bg-light-warning">
                         <span class="symbol-label">{!! $theme->getSvgIcon('duotune/communication/com013.svg', 'svg-icon-2x text-warning') !!}</span>
                     </div>
@@ -128,22 +130,26 @@
             </div>
             <div class="card-body py-3">
                 <div class="table-responsive">
-                    <table class="table align-middle gs-0 gy-3">
+                    <table class="table align-middle gs-0 gy-3 fs-7">
                         <thead>
                             <tr class="fw-bold text-muted bg-light">
-                                <th class="ps-3 rounded-start">Code</th>
+                                <th class="ps-2 rounded-start">Code</th>
                                 <th>Taxe</th>
-                                <th class="text-end pe-3 rounded-end">Encaissement</th>
+                                <th class="text-end pe-2 rounded-end text-nowrap">Encaissement</th>
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach($topTaxes as $tx)
+                            @forelse($topTaxes as $tx)
                                 <tr>
-                                    <td class="ps-3"><span class="badge badge-light-primary">{{ $tx->code }}</span></td>
-                                    <td class="fw-bold text-gray-800">{{ Str::limit($tx->nom, 20) }}</td>
-                                    <td class="text-end pe-3 fw-bolder text-success">{{ number_format($tx->total_encaisse) }} FCFA</td>
+                                    <td class="ps-2"><span class="badge badge-light-primary fs-8">{{ $tx->code }}</span></td>
+                                    <td class="fw-bold text-gray-800">{{ \App\Helpers\ThemeHelper::truncate($tx->nom, 18) }}</td>
+                                    <td class="text-end pe-2 fw-bolder text-success text-nowrap tabular-nums">{{ number_format($tx->total_encaisse) }} F</td>
                                 </tr>
-                            @endforeach
+                            @empty
+                                <tr>
+                                    <td colspan="3" class="text-center text-muted py-5">Aucun encaissement enregistré pour {{ $annee }}.</td>
+                                </tr>
+                            @endforelse
                         </tbody>
                     </table>
                 </div>
@@ -167,12 +173,16 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach($topQuartiers as $tq)
+                            @forelse($topQuartiers as $tq)
                                 <tr>
                                     <td class="ps-3 fw-bold text-gray-800">{{ $tq->nom }}</td>
                                     <td class="text-end pe-3 fw-bolder text-primary">{{ number_format($tq->total_encaisse) }} FCFA</td>
                                 </tr>
-                            @endforeach
+                            @empty
+                                <tr>
+                                    <td colspan="2" class="text-center text-muted py-5">Aucun quartier enregistré pour {{ $annee }}.</td>
+                                </tr>
+                            @endforelse
                         </tbody>
                     </table>
                 </div>
@@ -196,12 +206,16 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach($topAgents as $tag)
+                            @forelse($topAgents as $tag)
                                 <tr>
                                     <td class="ps-3 fw-bold text-gray-800">{{ $tag->prenom }} {{ $tag->nom }}</td>
                                     <td class="text-end pe-3 fw-bolder text-success">{{ number_format($tag->total_encaisse) }} FCFA</td>
                                 </tr>
-                            @endforeach
+                            @empty
+                                <tr>
+                                    <td colspan="2" class="text-center text-muted py-5">Aucun encaissement par agent pour {{ $annee }}.</td>
+                                </tr>
+                            @endforelse
                         </tbody>
                     </table>
                 </div>
@@ -211,10 +225,19 @@
 </div>
 
 @push('scripts')
-<script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
 <script>
     document.addEventListener('DOMContentLoaded', function() {
-        // Chart 1: Évolution Mensuelle
+        var monthlyEl = document.querySelector("#kt_apexcharts_monthly");
+        var catEl = document.querySelector("#kt_apexcharts_categories");
+
+        if (typeof ApexCharts === 'undefined') {
+            var offlineMsg = '<div class="text-center text-muted py-10">Graphique indisponible hors connexion.</div>';
+            if (monthlyEl) monthlyEl.innerHTML = offlineMsg;
+            if (catEl) catEl.innerHTML = offlineMsg;
+            return;
+        }
+
+        // Chart 1: Évolution Mensuelle (Couleur institutionnelle #101B33 & #1E8E5A)
         var optionsMonthly = {
             series: [{
                 name: 'Recettes Encaissées (FCFA)',
@@ -225,7 +248,7 @@
                 height: 350,
                 toolbar: { show: false }
             },
-            colors: ['#50cd89'],
+            colors: ['#1E8E5A'],
             dataLabels: { enabled: false },
             stroke: { curve: 'smooth', width: 3 },
             xaxis: {
@@ -242,15 +265,16 @@
                 type: 'gradient',
                 gradient: {
                     shadeIntensity: 1,
-                    opacityFrom: 0.7,
-                    opacityTo: 0.2
+                    opacityFrom: 0.45,
+                    opacityTo: 0.08
                 }
             }
         };
-        var chartMonthly = new ApexCharts(document.querySelector("#kt_apexcharts_monthly"), optionsMonthly);
-        chartMonthly.render();
+        if (monthlyEl) {
+            new ApexCharts(monthlyEl, optionsMonthly).render();
+        }
 
-        // Chart 2: Categories Donut
+        // Chart 2: Categories Donut (Palette institutionnelle)
         var catLabels = @json($taxesByCategorie->pluck('categorie'));
         var catSeries = @json($taxesByCategorie->pluck('total_paye'));
 
@@ -261,11 +285,12 @@
                 type: 'donut',
                 height: 320
             },
-            colors: ['#009ef7', '#50cd89', '#ffc700', '#f1416c', '#7239ea'],
+            colors: catSeries.length > 0 ? ['#101B33', '#F2C200', '#1E8E5A', '#E0A100', '#D64545'] : ['#E2E5E9'],
             legend: { position: 'bottom' }
         };
-        var chartCategories = new ApexCharts(document.querySelector("#kt_apexcharts_categories"), optionsCategories);
-        chartCategories.render();
+        if (catEl) {
+            new ApexCharts(catEl, optionsCategories).render();
+        }
     });
 </script>
 @endpush

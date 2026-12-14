@@ -55,7 +55,7 @@
                                         <span class="badge badge-light-warning fs-7 fw-bold">{{ $r->statut }}</span>
                                     </td>
                                     <td>
-                                        <span class="text-gray-700 fs-7">{{ Str::limit($r->commentaires, 50) }}</span>
+                                        <span class="text-gray-700 fs-7">{{ \App\Helpers\ThemeHelper::truncate($r->commentaires, 50) }}</span>
                                     </td>
                                 </tr>
                             @empty

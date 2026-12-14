@@ -55,7 +55,7 @@
                                         <span class="text-gray-800 fw-bold fs-7">{{ $ex->autorite }}</span>
                                     </td>
                                     <td>
-                                        <span class="text-gray-700 fs-7">{{ Str::limit($ex->motif, 50) }}</span>
+                                        <span class="text-gray-700 fs-7">{{ \App\Helpers\ThemeHelper::truncate($ex->motif, 50) }}</span>
                                     </td>
                                 </tr>
                             @empty

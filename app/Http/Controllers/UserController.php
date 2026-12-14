@@ -43,6 +43,59 @@ class UserController extends Controller
     }
 
     /**
+     * Formulaire de création d'un nouveau compte utilisateur (Vérification USER_CREATE / USER_MANAGE).
+     */
+    public function create()
+    {
+        Gate::authorize('can', 'USER_MANAGE');
+
+        $roles = Role::orderBy('name')->get();
+
+        return view('user.create', compact('roles'));
+    }
+
+    /**
+     * Enregistrement d'un nouveau compte utilisateur et de ses rôles RBAC.
+     */
+    public function store(Request $request)
+    {
+        Gate::authorize('can', 'USER_MANAGE');
+
+        $request->validate([
+            'email' => 'required|email|max:180|unique:users,email',
+            'firstname' => 'required|string|max:255',
+            'lastname' => 'required|string|max:255',
+            'telephone' => 'nullable|string|max:50',
+            'status' => 'required|string|in:active,pending,suspended',
+            'is_active' => 'required|boolean',
+            'password' => 'required|string|min:8|confirmed',
+            'roles' => 'required|array|min:1',
+            'roles.*' => 'exists:roles,id',
+        ]);
+
+        $user = DB::transaction(function () use ($request) {
+            $user = User::create([
+                'email' => $request->input('email'),
+                'firstname' => $request->input('firstname'),
+                'lastname' => $request->input('lastname'),
+                'telephone' => $request->input('telephone'),
+                'status' => $request->input('status'),
+                'is_active' => (bool) $request->input('is_active'),
+                'is_verified' => true,
+                'password' => Hash::make($request->input('password')),
+            ]);
+
+            $user->roles()->sync($request->input('roles'));
+
+            return $user;
+        });
+
+        return redirect()
+            ->route('user.show', $user)
+            ->with('success', "Le compte utilisateur {$user->firstname} {$user->lastname} a été créé avec succès.");
+    }
+
+    /**
      * Visualisation des droits, surcharges et sessions actives d'un utilisateur.
      */
     public function show(User $user)

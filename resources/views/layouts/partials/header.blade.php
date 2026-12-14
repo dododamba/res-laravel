@@ -15,7 +15,7 @@
         <div class="d-flex align-items-center flex-row-fluid" id="kt_app_header_wrapper">
             <div class="d-flex align-items-center">
                 <span class="text-gray-900 fw-bolder fs-4 me-2">Recensement Territorial</span>
-                <span class="badge badge-light-primary fw-bold fs-8 d-none d-sm-inline-block">Système Municipal</span>
+                <span class="badge badge-light-primary fw-bold fs-8 d-none d-sm-inline-block">Mairie du 3ᵉ Arrondissement</span>
             </div>
         </div>
         <!--end::Application Title / Brand-->
@@ -60,13 +60,11 @@
                     </div>
 
                     <!--Activités-->
-                    <div class="menu-item px-5">
-                        @can('AUDIT_VIEW')
+                    @can('AUDIT_VIEW')
+                        <div class="menu-item px-5">
                             <a href="{{ route('audit.index') }}" class="menu-link px-5">Journal d'activités</a>
-                        @else
-                            <a href="#" class="menu-link px-5 text-muted opacity-50" title="Accès réservé aux administrateurs" onclick="return false;">Journal d'activités</a>
-                        @endcan
-                    </div>
+                        </div>
+                    @endcan
 
                     <!--Paramètres-->
                     <div class="menu-item px-5">
