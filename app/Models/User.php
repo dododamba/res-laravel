@@ -60,6 +60,8 @@ class User extends Authenticatable
         'is_locked' => 'boolean',
         'locked_until' => 'datetime',
         'last_login' => 'datetime',
+        // DB-021 : non assignable en masse (absent de $fillable), à poser explicitement.
+        'must_change_password' => 'boolean',
     ];
 
     protected static function booted()
