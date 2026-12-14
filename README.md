@@ -10,9 +10,10 @@ Ce répertoire contient l'ossature d'architecture cible complète migrée depuis
 Suivez ces étapes pour installer et initialiser le projet localement :
 
 ### 1. Pré-requis système
-*   **PHP 8.2 ou supérieur** (avec extensions requises : `pdo_mysql`, `bcmath`, `ctype`, `fileinfo`, `json`, `mbstring`, `openssl`, `xml`).
-*   **Composer** (gestionnaire de dépendances PHP).
-*   **MySQL 8.0+** ou **MariaDB 10.3+**.
+*   **PHP 8.4.1 ou supérieur**. `composer.json` annonce `^8.2`, mais `composer.lock` fige des paquets Symfony 8.1 qui exigent PHP ≥ 8.4.1 : `composer install` échoue sur PHP 8.2/8.3 (OPS-019). Contrôle : `composer check-platform-reqs --no-dev --lock`.
+*   Extensions PHP : `ctype`, `dom`, `exif`, `fileinfo`, `filter`, `hash`, `iconv`, `json`, `libxml`, `mbstring`, `openssl`, `pcre`, `session`, `tokenizer`, `zlib` (exigées par `composer.lock`), `pdo_mysql` (base), `gd` ou `imagick` (images). `mbstring` doit être l'extension réelle : sans elle, un contournement local tronque les caractères accentués (OPS-012).
+*   **Composer 2** (gestionnaire de dépendances PHP).
+*   **MySQL 8.0+** ou **MariaDB 10.3+** (migrations rejouées sur MariaDB 10.11).
 
 ### 2. Installation des dépendances Composer
 Dans le répertoire `laravel-app/`, exécutez la commande suivante :
@@ -55,20 +56,27 @@ php artisan app:create-admin admin@exemple.td
 ```
 La commande demande le prénom, le nom et le mot de passe (saisie masquée, deux fois ; 12 caractères minimum avec lettres et chiffres). Elle refuse si l'email existe déjà et n'affiche jamais le mot de passe. L'option `--password=` est réservée aux tests/CI (elle laisse le mot de passe dans l'historique du shell) : ne pas l'utiliser en production.
 
-> Aucun mot de passe par défaut n'est documenté ni utilisable en production. Déploiement en production : voir `PROJECT_STABILIZATION/production/` (guides de déploiement et plan de migration).
+> Aucun mot de passe par défaut n'est documenté ni utilisable en production.
+
+### 6. Déploiement en production
+Ne pas suivre les étapes 2 à 4 telles quelles sur un serveur. Le dossier `deploy/` contient :
+*   `env.production.example` : modèle complet et commenté du `.env` de production (aucun secret) ;
+*   `check-production-config.php` : contrôle de la configuration (`php deploy/check-production-config.php`) ;
+*   `deploy.sh`, `rollback.sh` : déploiement par versions et retour à la version précédente ;
+*   `backup.sh`, `restore.sh`, `compare-db.sh` : sauvegarde, restauration sur base vide, comparaison ;
+*   `nginx.conf.example`, `apache-vhost.conf.example`, `crontab.example`.
+
+Guides : `PROJECT_STABILIZATION/production/` (`LARAVEL_DEPLOYMENT_GUIDE.md`, `DATABASE_MIGRATION_PLAN.md`, `BACKUP_RESTORE.md`, `ROLLBACK.md`, `LAUNCH_CHECKLIST.md`).
 
 ---
 
 ## 🧪 Exécution de la Suite de Tests
 
-Le projet est configuré pour supporter le framework de tests moderne **Pest** (ou PHPUnit standard).
-
-Pour exécuter la validation de cohérence démographique et d'APIs de collecte, lancez :
+La suite est écrite pour **PHPUnit 11** (Pest n'est pas installé). Pour l'exécuter :
 ```bash
-touch storage/testing.sqlite   # première fois uniquement : base SQLite de test (non versionnée)
 php artisan test
 ```
-La suite utilise `storage/testing.sqlite` (voir `phpunit.xml`), jamais la base de `.env`. Ce fichier n'est plus versionné (OPS-013) : sur un clone neuf, il doit exister (vide) avant le premier `php artisan test`, sinon toutes les suites de base échouent avec « Database file … does not exist ».
+Aucune préparation n'est nécessaire, même sur un clone neuf sans `.env` : `phpunit.xml` et `tests/bootstrap.php` créent une base SQLite propre à chaque processus (`storage/framework/testing/phpunit-<pid>-….sqlite`, supprimée en fin d'exécution) et fournissent une clé de chiffrement réservée aux tests. La suite n'utilise jamais la base de `.env`. Pour imposer une base de test précise : `DB_DATABASE=/chemin/base.sqlite php artisan test`.
 
 ---
 

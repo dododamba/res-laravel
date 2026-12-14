@@ -1,0 +1,15 @@
+# Tâches planifiées de production — à installer avec `crontab -e` sous le compte qui exécute PHP
+# (même utilisateur que PHP-FPM ou compte de déploiement membre de son groupe). Adapter les chemins.
+#
+# L'application ne déclare aucune tâche dans le planificateur Laravel (routes/console.php ne
+# contient pas de Schedule::…) : `php artisan schedule:run` ne ferait rien. Les tâches sont donc
+# appelées directement.
+
+# Purge des jetons API expirés depuis plus de 24 h (SEC-009), chaque nuit à 03:15.
+15 3 * * * cd /var/www/census/current && php artisan sanctum:prune-expired --hours=24 >> /var/www/census/shared/storage/logs/cron.log 2>&1
+
+# Sauvegarde quotidienne de la base et des fichiers à 01:30 (identifiants dans /etc/census/backup.cnf, droits 600).
+30 1 * * * CENSUS_MYSQL_CNF=/etc/census/backup.cnf CENSUS_DB_NAME=<base> CENSUS_APP_DIR=/var/www/census/current CENSUS_BACKUP_DIR=/var/backups/census bash /var/www/census/current/deploy/backup.sh >> /var/log/census-backup.log 2>&1
+
+# La copie des sauvegardes hors du serveur et leur purge (durée de conservation) restent à
+# définir par l'exploitant : aucun script de ce dépôt ne supprime de sauvegarde.

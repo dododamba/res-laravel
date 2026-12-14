@@ -1,0 +1,42 @@
+# Exemple de configuration Apache 2.4 (mod_ssl, mod_rewrite, mod_headers, PHP-FPM via mod_proxy_fcgi).
+# À adapter. NON TESTÉ sur le serveur cible. public/.htaccess (versionné) assure la réécriture.
+
+<VirtualHost *:80>
+    ServerName 3eme-ndj.td
+    Redirect permanent / https://3eme-ndj.td/
+</VirtualHost>
+
+<VirtualHost *:443>
+    ServerName 3eme-ndj.td
+    DocumentRoot /var/www/census/current/public
+
+    SSLEngine on
+    SSLCertificateFile    /etc/ssl/census/fullchain.pem
+    SSLCertificateKeyFile /etc/ssl/census/privkey.pem
+    SSLProtocol -all +TLSv1.2 +TLSv1.3
+
+    ServerSignature Off
+    LimitRequestBody 26214400
+
+    <Directory /var/www/census/current/public>
+        AllowOverride All
+        Require all granted
+        Options -Indexes +FollowSymLinks
+    </Directory>
+
+    # Aucun script PHP exécuté depuis les dossiers de fichiers téléversés.
+    <LocationMatch "^/(uploads|storage)/.*\.(php|phtml|phar)$">
+        Require all denied
+    </LocationMatch>
+
+    <FilesMatch "\.php$">
+        SetHandler "proxy:unix:/run/php/php8.4-fpm.sock|fcgi://localhost"
+    </FilesMatch>
+
+    Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "geolocation=(self), camera=(), microphone=()"
+    Header always unset X-Powered-By
+</VirtualHost>
