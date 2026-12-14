@@ -226,14 +226,6 @@ class MobileLot3AEndToEndTest extends TestCase
 
         $res = $this->api()->postJson('/api/v1/tax-payments', $body);
 
-        if ($res->status() !== 422) {
-            $created = TaxeOperateur::count() - $before;
-            $this->markTestIncomplete(sprintf(
-                'BE-002 (P0, ouverte) + MOB-038 : paiement sans créance identifiée accepté (HTTP %d) et imputé à une créance '
-                .'déduite de selected_tax_type_id « %s » (%d créance(s) créée(s)) au lieu du 422 du contrat (§3.9).',
-                $res->status(), $body['selected_tax_type_id'], $created
-            ));
-        }
         $res->assertStatus(422);
         $this->assertSame(0, PaiementTaxe::count());
         $this->assertSame($before, TaxeOperateur::count());

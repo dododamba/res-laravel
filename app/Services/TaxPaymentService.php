@@ -76,57 +76,11 @@ class TaxPaymentService
                 }
             }
 
-            // ─── Chargement ou Résolution de la taxe assignée à l'opérateur ───
-            $taxeOp = null;
-            $taxeOpId = $data['taxe_operateur_id'] ?? null;
-            if ($taxeOpId && $taxeOpId !== '0' && $taxeOpId !== 0) {
-                $taxeOp = TaxeOperateur::with(['operateur', 'taxe'])->lockForUpdate()->find($taxeOpId);
-            }
-
-            if (! $taxeOp && ! empty($data['operateur_id'])) {
-                $operateur = Operateur::where('id', $data['operateur_id'])
-                    ->orWhere('uuid', $data['operateur_id'])
-                    ->first();
-
-                if ($operateur) {
-                    // SEC-005 : contrôle de zone AVANT toute auto-affectation de taxe.
-                    $this->writeAuthorization->canCollectFor($actor, $operateur)->throwIfDenied();
-
-                    $taxeSearch = $data['taxe_code'] ?? $data['selected_tax_type_id'] ?? $data['taxe_nom'] ?? null;
-                    $taxe = null;
-                    if ($taxeSearch) {
-                        $cleanSearch = str_replace('taxe_', '', strtolower($taxeSearch));
-                        $taxe = Taxe::where('id', $taxeSearch)
-                            ->orWhere('uuid', $taxeSearch)
-                            ->orWhere('code', $taxeSearch)
-                            ->orWhere('nom', 'like', "%{$taxeSearch}%")
-                            ->orWhere('nom', 'like', "%{$cleanSearch}%")
-                            ->first();
-                    }
-
-                    if (! $taxe) {
-                        $taxe = Taxe::actif()->first();
-                    }
-
-                    if ($taxe) {
-                        $anneeFiscale = (int) ($data['periode_fiscale'] ?? date('Y'));
-                        $assignedModel = $this->assignmentService->assignTaxToOperateur($operateur, $taxe, $anneeFiscale);
-                        if (! $assignedModel) {
-                            // BE-037 / DEC-051 b : créance de l'exercice supprimée → ni recréée, ni encaissable.
-                            throw ValidationException::withMessages([
-                                'taxe_operateur_id' => 'La créance de cette taxe pour l\'exercice '.$anneeFiscale.' a été supprimée : aucun encaissement n\'est possible.',
-                            ]);
-                        }
-                        $taxeOp = TaxeOperateur::with(['operateur', 'taxe'])->lockForUpdate()->find($assignedModel->id);
-                    }
-                }
-            }
-
-            if (! $taxeOp) {
-                throw ValidationException::withMessages([
-                    'taxe_operateur_id' => 'Taxe affectée introuvable. Veuillez vérifier l\'opérateur et le type de taxe sélectionné.',
-                ]);
-            }
+            // ─── Créance exacte (BE-002, contrat §3.9-3.10, DEC-012) ─────────
+            // Plus aucune imputation devinée : ni recherche par libellé, ni « première taxe active »,
+            // ni création d'affectation au moment du paiement. Créance absente, introuvable,
+            // supprimée ou incohérente → 422 validation_failed (errors.taxe_operateur_id).
+            $taxeOp = $this->resolveExactAssessment($data, $actor);
 
             // Règle : une taxe déjà soldée ne peut être payée de nouveau
             if ($taxeOp->statut === TaxeStatut::SOLDE) {
@@ -276,6 +230,81 @@ class TaxPaymentService
 
             return $paiement;
         });
+    }
+
+    /**
+     * BE-002 : retrouve la créance désignée exactement par le paiement (contrat gelé §3.9).
+     *
+     *   - soit `taxe_operateur_id` = id de la créance (aucun repli si introuvable) ;
+     *   - soit le couple `operateur_id` (id ou uuid) + `selected_tax_type_id` (id exact de la taxe
+     *     du catalogue), pour l'exercice `periode_fiscale` à défaut l'année civile courante (DEC-032).
+     *
+     * La créance doit déjà exister : aucune affectation n'est créée ici. `taxe_code`, `taxe_nom`
+     * (libellés) ne servent plus à imputer un paiement.
+     *
+     * @throws ValidationException
+     * @throws WriteDeniedException
+     */
+    private function resolveExactAssessment(array $data, ?User $actor): TaxeOperateur
+    {
+        $refus = fn (string $message) => ValidationException::withMessages(['taxe_operateur_id' => [$message]]);
+
+        $taxeOpId = $data['taxe_operateur_id'] ?? null;
+        $operateurId = $data['operateur_id'] ?? null;
+
+        if (! in_array($taxeOpId, [null, '', 0, '0'], true)) {
+            if (! is_scalar($taxeOpId)) {
+                throw $refus('Identifiant de créance invalide.');
+            }
+
+            $taxeOp = TaxeOperateur::withTrashed()->with(['operateur', 'taxe'])->lockForUpdate()->find((string) $taxeOpId);
+            if (! $taxeOp) {
+                throw $refus('Créance introuvable : le paiement doit désigner une créance existante (taxe_operateur_id).');
+            }
+            if ($taxeOp->trashed()) {
+                // BE-037 / DEC-051 b : créance supprimée → non encaissable.
+                throw $refus('Cette créance a été supprimée : aucun encaissement n\'est possible.');
+            }
+
+            // Opérateur transmis en plus de la créance : il doit être celui de la créance.
+            if (! in_array($operateurId, [null, ''], true)
+                && ! in_array((string) $operateurId, array_filter([(string) $taxeOp->operateur_id, (string) $taxeOp->operateur?->uuid]), true)) {
+                throw $refus('La créance désignée n\'appartient pas à l\'opérateur indiqué.');
+            }
+
+            return $taxeOp;
+        }
+
+        $taxeId = $data['selected_tax_type_id'] ?? null;
+        if (in_array($operateurId, [null, ''], true) || in_array($taxeId, [null, ''], true)) {
+            throw $refus('Créance non identifiée : transmettre taxe_operateur_id, ou operateur_id et selected_tax_type_id (identifiant exact de la taxe).');
+        }
+
+        $operateur = Operateur::where('id', $operateurId)->orWhere('uuid', $operateurId)->first();
+        if (! $operateur) {
+            throw $refus('Opérateur introuvable : impossible d\'identifier la créance.');
+        }
+
+        // SEC-005 : contrôle de zone avant de révéler l'existence ou non d'une créance.
+        $this->writeAuthorization->canCollectFor($actor, $operateur)->throwIfDenied();
+
+        $taxe = Taxe::find((string) $taxeId);
+        if (! $taxe) {
+            throw $refus('Taxe inconnue : selected_tax_type_id doit être l\'identifiant exact d\'une taxe du catalogue.');
+        }
+
+        $anneeFiscale = (int) ($data['periode_fiscale'] ?? TaxAssignmentService::currentFiscalYear());
+        $taxeOp = $this->assignmentService->findAssessment($operateur, $taxe, $anneeFiscale);
+
+        if (! $taxeOp) {
+            throw $refus('Aucune créance de cette taxe pour cet opérateur sur l\'exercice '.$anneeFiscale.' : aucun encaissement n\'est possible.');
+        }
+        if ($taxeOp->trashed()) {
+            // BE-037 / DEC-051 b : créance de l'exercice supprimée → ni recréée, ni encaissable.
+            throw $refus('La créance de cette taxe pour l\'exercice '.$anneeFiscale.' a été supprimée : aucun encaissement n\'est possible.');
+        }
+
+        return TaxeOperateur::with(['operateur', 'taxe'])->lockForUpdate()->findOrFail($taxeOp->id);
     }
 
     /**
