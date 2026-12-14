@@ -39,8 +39,10 @@ class AppServiceProvider extends ServiceProvider
         // 2. Intercepteur global de sécurité Gate (Réplique exacte du PermissionVoter de Symfony)
         Gate::before(function (User $user, string $ability) {
             
-            // Les administrateurs globaux possèdent tous les accès par défaut
-            if ($user->hasRole(['ROLE_SUPER_ADMIN'])) {
+            // Les administrateurs globaux possèdent tous les accès par défaut.
+            // SEC-020 : slug EXACT (User::hasRole compare aussi le libellé en LIKE : un rôle nommé
+            // « … ROLE_SUPER_ADMIN … » ou « Super Administrateur adjoint » obtenait tous les droits).
+            if ($user->roles()->where('slug', 'ROLE_SUPER_ADMIN')->exists()) {
                 return true;
             }
 

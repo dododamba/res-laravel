@@ -2,21 +2,25 @@
 
 namespace App\Policies;
 
-use App\Models\User;
 use App\Models\Maison;
+use App\Models\User;
+use App\Policies\Concerns\ChecksRoleSlugs;
 
 class MaisonPolicy
 {
+    use ChecksRoleSlugs;
+
     public function before(User $user, string $ability)
     {
-        if ($user->hasRole(['ROLE_ADMIN', 'ROLE_SUPER_ADMIN'])) {
+        // SEC-020 : slug exact (plus de LIKE sur le libellé du rôle).
+        if (self::isAdministrator($user)) {
             return true;
         }
     }
 
     public function create(User $user): bool
     {
-        return $user->hasRole('ROLE_ENQUETEUR');
+        return self::hasAnyRoleSlug($user, ['ROLE_ENQUETEUR']);
     }
 
     public function view(User $user, Maison $maison): bool

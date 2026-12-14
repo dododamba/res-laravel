@@ -48,7 +48,9 @@ class AgentScopeService
             return true;
         }
 
-        return $user->hasRole(['ROLE_ADMIN', 'ROLE_SUPER_ADMIN', 'ADMINISTRATEUR', 'ADMIN']);
+        // SEC-020 : slug EXACT. L'ancien hasRole([... 'ADMINISTRATEUR', 'ADMIN']) comparait aussi le
+        // libellé en LIKE '%ADMIN%' : tout rôle dont le nom contient « admin » levait le cloisonnement.
+        return $user->roles()->whereIn('slug', ['ROLE_ADMIN', 'ROLE_SUPER_ADMIN'])->exists();
     }
 
     /**
