@@ -215,9 +215,14 @@ class MobileTaxApiController extends Controller
         $annee = $request->input('annee', date('Y'));
 
         // ── Totaux de la zone ───────────────────────────────────────────
+        // SEC-027 : un utilisateur sans fiche agent n'a pas de périmètre d'encaissement ; sauf administrateur,
+        // il ne voit plus les totaux de toute la commune (périmètre vide → indicateurs à 0, forme inchangée).
+        $perimetreVide = ! $agent && ! $this->scopeService->isAdmin($user);
+
         $baseQuery = PaiementTaxe::query()
             ->whereYear('date_paiement', $annee)
-            ->when($agent, fn ($q) => $q->where('agent_id', $agent->id));
+            ->when($agent, fn ($q) => $q->where('agent_id', $agent->id))
+            ->when($perimetreVide, fn ($q) => $q->whereRaw('1 = 0'));
 
         $totalEncaisse = $baseQuery->sum('montant');
         $nombrePaiements = $baseQuery->count();
