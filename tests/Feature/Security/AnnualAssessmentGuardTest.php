@@ -3,6 +3,7 @@
 namespace Tests\Feature\Security;
 
 use App\Enums\AgentStatut;
+use App\Http\Middleware\EnsureWebPasswordIsChanged;
 use App\Models\Operateur;
 use App\Models\Role;
 use App\Models\Taxe;
@@ -15,6 +16,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Feature\Security\Concerns\CreatesFieldAgents;
+use Tests\Feature\Security\Concerns\WebPasswordChangeWiring;
 use Tests\TestCase;
 
 /**
@@ -28,6 +30,7 @@ class AnnualAssessmentGuardTest extends TestCase
 {
     use CreatesFieldAgents;
     use RefreshDatabase;
+    use WebPasswordChangeWiring;
 
     private const URL = '/fiscalite/creances-annuelles';
 
@@ -151,14 +154,26 @@ class AnnualAssessmentGuardTest extends TestCase
 
     public function test_administrateur_a_mot_de_passe_force_refuse(): void
     {
-        $this->markTestIncomplete(
-            'SEC-028 (OPEN) : le back-office web ignore users.must_change_password ; '
-            .'retirer cette ligne quand le middleware web est branché (a03 middleware + a01 route/alias).'
-        );
+        // Garde conditionnelle : se lève d'elle-même dès que a01 branche le middleware (aucune édition requise).
+        if (! $this->webPasswordGuardIsWired()) {
+            $this->markTestIncomplete(
+                'SEC-028 : EnsureWebPasswordIsChanged (a03) existe mais n\'est pas encore branché sur le groupe web '
+                .'authentifié (alias bootstrap/app.php + routes/web.php, a01).'
+            );
+        }
 
-        $admin = $this->makeUser('ROLE_ADMIN', ['must_change_password' => true]);
+        $admin = $this->makeUser('ROLE_ADMIN');
+        $admin->forceFill(['must_change_password' => true])->save(); // DB-021 : hors $fillable
+        $admin = $admin->fresh();
 
-        $this->actingAs($admin)->post(self::URL, ['annee_fiscale' => 2027])->assertStatus(403);
+        // Formulaire web : renvoyé vers l'écran de changement, rien n'est créé.
+        $this->actingAs($admin)->post(self::URL, ['annee_fiscale' => 2027])
+            ->assertRedirect(route(EnsureWebPasswordIsChanged::CHANGE_ROUTE))
+            ->assertSessionHas('warning');
+        // JSON : 403 avec le même code que l'API.
+        $this->actingAs($admin)->postJson(self::URL, ['annee_fiscale' => 2027])
+            ->assertStatus(403)
+            ->assertJsonPath('code', EnsureWebPasswordIsChanged::CODE);
         $this->assertSame(0, TaxeOperateur::count());
     }
 }
