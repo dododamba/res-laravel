@@ -2,25 +2,18 @@
 
 namespace App\Services\Sync;
 
-use App\Enums\EntrepriseTaille;
 use App\Enums\MaisonStatut;
 use App\Enums\OperateurStatut;
 use App\Enums\RecensementStatut;
+use App\Exceptions\DuplicateRecordException;
 use App\Models\Maison;
 use App\Models\Operateur;
-use App\Models\Parameters\Assainissement;
-use App\Models\Parameters\BesoinPrioritaire;
-use App\Models\Parameters\CategorieActivite;
-use App\Models\Parameters\CategorieOperateur;
-use App\Models\Parameters\GestionDechet;
-use App\Models\Parameters\Secteur;
-use App\Models\Parameters\SourceEau;
-use App\Models\Parameters\SourceEnergie;
-use App\Models\Parameters\TypeBatiment;
-use App\Models\Parameters\TypePropriete;
 use App\Models\Recensement;
 use App\Models\User;
 use App\Services\Authorization\RecordWriteAuthorization;
+use App\Services\Census\HouseholdCompositionService;
+use App\Services\Census\NormalizedRecord;
+use App\Services\Census\RecordCompletenessService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -38,6 +31,11 @@ use Illuminate\Validation\ValidationException;
  * - Fiche sans uuid valide → `rejected` / `validation` explicite (plus de `continue` silencieux).
  * - Autorisation (rôle, DEC-041, périmètre, propriétaire) : brique RecordWriteAuthorization (a03),
  *   appelée AVANT toute lecture soumise au scope global.
+ * - [BE-001 / BE-022 / DB-005 / DB-014] Données normalisées par RecordCompletenessService (a01) : aucune
+ *   valeur inventée, référentiels par identifiant exact (plus de LIKE ni de first()), champ attendu absent
+ *   → `incomplete` + `missing_fields` ; donnée invalide → `rejected` / `validation` + `errors`.
+ *   Ménage : membres stockés individuellement (HouseholdCompositionService::syncMembers, DEC-014),
+ *   compteurs calculés depuis les membres (DEC-042), besoins prioritaires par id.
  */
 class SyncPushService
 {
@@ -52,6 +50,8 @@ class SyncPushService
 
     public function __construct(
         private readonly RecordWriteAuthorization $authorization,
+        private readonly RecordCompletenessService $completeness,
+        private readonly HouseholdCompositionService $composition,
     ) {}
 
     /**
@@ -143,7 +143,6 @@ class SyncPushService
             if (! Str::isUuid($uuid)) {
                 return SyncRecordResult::rejected($type, $uuid, 'validation', 'Identifiant de fiche invalide.', ['uuid' => ['L\'identifiant doit être un UUID.']]);
             }
-            $uuid = Str::lower($uuid);
 
             return DB::transaction(fn () => $this->writeRecord($user, $type, $uuid, $raw));
         } catch (SyncRecordOutcome $outcome) {
@@ -176,43 +175,116 @@ class SyncPushService
             ));
         }
 
-        // 2. Données de la fiche.
-        $attributes = match ($type) {
-            'menage' => $this->legacyRecensement($raw),
-            'habitat' => $this->legacyMaison($raw),
-            'operateur' => $this->legacyOperateur($raw),
+        // 2. Normalisation SANS valeur inventée (BE-001 / DEC-019 / BE-022 : référentiels par id exact).
+        $normalized = match ($type) {
+            'menage' => $this->completeness->normalizeRecensement($raw),
+            'habitat' => $this->completeness->normalizeMaison($raw),
+            'operateur' => $this->completeness->normalizeOperateur($raw),
         };
+        $errors = $normalized->errors + $this->extraErrors($type, $normalized);
+        if ($errors !== []) {
+            throw new SyncRecordOutcome(SyncRecordResult::rejected(
+                $type, $uuid, 'validation', 'Données invalides : corrigez les champs signalés puis renvoyez la fiche.', $errors,
+            ));
+        }
+        $attributes = $normalized->attributes;
 
+        // 3. Doublon métier (règles existantes, DEC-031 en attente) → conflict / duplicate.
         $this->assertNoDuplicate($type, $uuid, $attributes);
 
+        // 4. Enregistrement.
         /** @var Model $record */
-        $record = $modelClass::query()->withoutGlobalScopes()->whereKey($uuid)->first() ?? new $modelClass;
-        $record->forceFill(collect($attributes)->except(['priorites', 'documents'])->all());
+        $record = $modelClass::query()->withoutGlobalScopes()->whereKey($uuid)->lockForUpdate()->first() ?? new $modelClass;
+        $isNew = ! $record->exists;
+
+        if ($type === 'menage') {
+            // Nom technique de la fiche : jamais remplacé par NULL, stable d'un envoi à l'autre (SYNC-005).
+            if ($attributes['nom_recensement'] === null) {
+                unset($attributes['nom_recensement']);
+                if ($isNew) {
+                    $attributes['nom_recensement'] = 'SOC-MOB-'.Str::upper(substr(str_replace('-', '', $uuid), 0, 12));
+                }
+            }
+        }
+
+        $record->forceFill($attributes);
         $record->setAttribute('id', $uuid);
         if ($type !== 'habitat' && empty($record->getAttribute('uuid'))) {
             $record->setAttribute('uuid', $uuid);
         }
+        $record->setAttribute('statut', $this->submittedStatus($type));
         if ($user?->agent) {
             $record->setAttribute('enqueteur_id', $user->agent->id);
         }
         $record->save();
 
         if ($type === 'menage') {
-            $record->priorites()->sync($attributes['priorites'] ?? []);
+            try {
+                // DEC-014 : membres stockés un par un (chef = lien « Chef »), compteurs déjà calculés (DEC-042).
+                $this->composition->syncMembers($record, $normalized->members);
+            } catch (DuplicateRecordException $e) {
+                throw new SyncRecordOutcome(SyncRecordResult::conflict($type, $uuid, 'uuid_collision', $e->getMessage()));
+            }
+            $record->priorites()->sync($normalized->priorites);
         }
 
-        if ($type === 'habitat') {
-            foreach ($attributes['documents'] ?? [] as $doc) {
+        if ($type === 'habitat' && is_array($raw['documents'] ?? null)) {
+            foreach ($raw['documents'] as $doc) {
                 $this->legacyAttachMedia($record, $doc);
             }
         }
 
+        return $this->storedResult($type, $uuid, $record, $normalized->missingFields);
+    }
+
+    /** Contrôles complémentaires au service de complétude, propres au push. */
+    private function extraErrors(string $type, NormalizedRecord $normalized): array
+    {
+        $errors = [];
+
+        if ($type === 'menage') {
+            foreach ($normalized->members as $i => $member) {
+                if ($member['id'] === null || ! Str::isUuid((string) $member['id'])) {
+                    $errors["members.$i.uuid"][] = 'Identifiant de membre invalide (UUID attendu).';
+                }
+            }
+        }
+
+        // Habitat rattaché à un ménage : le ménage doit exister (sinon violation de clé étrangère).
+        $recensementId = $normalized->attributes['recensement_id'] ?? null;
+        if ($type === 'habitat' && $recensementId !== null
+            && ! Recensement::query()->withoutGlobalScopes()->whereKey($recensementId)->exists()) {
+            $errors['recensement_id'][] = 'Ménage inconnu : synchronisez d\'abord le ménage.';
+        }
+
+        return $errors;
+    }
+
+    private function submittedStatus(string $type): \BackedEnum
+    {
+        return match ($type) {
+            'menage' => RecensementStatut::SOUMIS,
+            'habitat' => MaisonStatut::SOUMIS,
+            'operateur' => OperateurStatut::SOUMIS,
+        };
+    }
+
+    /** @param array<int, string> $missingFields */
+    private function storedResult(string $type, string $uuid, Model $record, array $missingFields, ?string $previousStatus = null, string $message = ''): SyncRecordResult
+    {
         $statut = $record->getAttribute('statut');
+        $incomplete = $missingFields !== [];
 
         return new SyncRecordResult(
-            $type, $uuid, SyncRecordResult::ACCEPTED, null, 'Fiche enregistrée.', [], [],
-            $statut instanceof \BackedEnum ? $statut->value : $statut,
+            $type,
+            $uuid,
+            $incomplete ? SyncRecordResult::INCOMPLETE : SyncRecordResult::ACCEPTED,
             null,
+            $message !== '' ? $message : ($incomplete ? 'Fiche enregistrée, incomplète : à compléter.' : 'Fiche enregistrée.'),
+            [],
+            $missingFields,
+            $statut instanceof \BackedEnum ? $statut->value : $statut,
+            $previousStatus,
             $record->getAttribute('updated_at')?->toIso8601String(),
         );
     }
@@ -231,9 +303,11 @@ class SyncPushService
             }
         }
         if ($type === 'operateur') {
-            if (! empty($a['rccm']) && Operateur::where('rccm', $a['rccm'])->where('id', '!=', $uuid)->exists()) {
+            // RCCM / NIF : index uniques en base (archivés compris) → contrôle sans scope ni filtre d'archivage.
+            $all = fn () => Operateur::query()->withoutGlobalScopes()->where('id', '!=', $uuid);
+            if (! empty($a['rccm']) && $all()->where('rccm', $a['rccm'])->exists()) {
                 $message = 'Ce numéro RCCM est déjà enregistré pour un autre opérateur économique.';
-            } elseif (! empty($a['nif']) && Operateur::where('nif', $a['nif'])->where('id', '!=', $uuid)->exists()) {
+            } elseif (! empty($a['nif']) && $all()->where('nif', $a['nif'])->exists()) {
                 $message = 'Ce numéro NIF est déjà enregistré pour un autre opérateur économique.';
             } elseif (! empty($a['nom_commercial']) && Operateur::where('nom_commercial', $a['nom_commercial'])->where('id', '!=', $uuid)->exists()) {
                 $message = 'Cet opérateur économique a déjà été recensé.';
@@ -256,158 +330,6 @@ class SyncPushService
         }
 
         return null;
-    }
-
-    // ------------------------------------------------------------------------------------------
-    // Correspondance historique des champs (reprise à l'identique du contrôleur d'origine ;
-    // remplacée par RecordCompletenessService dans le lot BE-001).
-    // ------------------------------------------------------------------------------------------
-
-    private function legacyRecensement(array $recData): array
-    {
-        $m = [];
-        $m['chefNom'] = $recData['chefNom'] ?? 'Inconnu';
-        $m['chefPrenom'] = $recData['chefPrenom'] ?? 'Inconnu';
-        $m['chefSexe'] = $recData['chefSexe'] ?? 'M';
-        $m['chefAge'] = isset($recData['chefAge']) ? (int) $recData['chefAge'] : 35;
-        $m['chefTelephone'] = $recData['telephonePrincipal'] ?? $recData['chefTelephone'] ?? '0600000000';
-        $m['chefEmail'] = $recData['chefEmail'] ?? null;
-        $m['observations'] = trim(($recData['observations'] ?? '')."\n".'Situation Matrimoniale: '.($recData['situationMatrimoniale'] ?? 'Marié(e)')."\n".'Profession du Chef: '.($recData['chefProfession'] ?? 'Sans'));
-        $m['quartier_id'] = $recData['quartierId'] ?? $recData['quartier_id'] ?? null;
-        $m['carre_id'] = $recData['carreId'] ?? $recData['carre_id'] ?? null;
-        $m['secteur_id'] = $recData['secteurId'] ?? $recData['secteur_id'] ?? null;
-        $m['avenue_id'] = $recData['avenueId'] ?? $recData['avenue_id'] ?? null;
-        $m['numeroPorte'] = $recData['numeroPorte'] ?? $recData['numero_porte'] ?? '1';
-        $m['adresse'] = $recData['adresse'] ?? 'Adresse Terrain';
-        $hommes = (int) ($recData['hommes'] ?? $recData['nombreHommes'] ?? 1);
-        $femmes = (int) ($recData['femmes'] ?? $recData['nombreFemmes'] ?? 1);
-        $m['nombreHommes'] = $hommes;
-        $m['nombreFemmes'] = $femmes;
-        $m['nombreEnfants'] = (int) ($recData['enfants'] ?? $recData['nombreEnfants'] ?? 0);
-        $m['nombreJeunes'] = (int) ($recData['jeunes'] ?? $recData['nombreJeunes'] ?? 0);
-        $m['nombreHandicapes'] = (int) ($recData['handicap'] ?? $recData['nombreHandicapes'] ?? 0);
-        $m['nombrePersonnes'] = $hommes + $femmes;
-        $instruction = $recData['chefInstruction'] ?? 'Aucun';
-        $m['instructionAucun'] = $instruction === 'Aucun' ? 1 : 0;
-        $m['instructionPrimaire'] = $instruction === 'Primaire' ? 1 : 0;
-        $m['instructionSecondaire'] = in_array($instruction, ['Moyen', 'Secondaire'], true) ? 1 : 0;
-        $m['instructionSuperieur'] = $instruction === 'Supérieur' ? 1 : 0;
-        $m['nom_recensement'] = $recData['nom_recensement'] ?? 'SOC-MOB-'.uniqid();
-        $m['statut'] = RecensementStatut::SOUMIS;
-        $m['gps_latitude'] = $recData['gpsLatitude'] ?? $recData['gps_latitude'] ?? null;
-        $m['gps_longitude'] = $recData['gpsLongitude'] ?? $recData['gps_longitude'] ?? null;
-
-        $snake = [];
-        foreach ($m as $k => $v) {
-            $snake[Str::snake($k)] = $v;
-        }
-        $priorites = $recData['priorites'] ?? [];
-        if (empty($priorites) && ($b = BesoinPrioritaire::first())) {
-            $priorites = [$b->id];
-        }
-        $snake['priorites'] = $priorites;
-
-        return $snake;
-    }
-
-    private function legacyMaison(array $d): array
-    {
-        return [
-            'numero_porte' => $d['numero_porte'] ?? $d['numeroPorte'] ?? null,
-            'adresse' => $d['adresse'] ?? '',
-            'nombre_hommes' => (int) ($d['nombre_hommes'] ?? $d['nombreHommes'] ?? 0),
-            'nombre_femmes' => (int) ($d['nombre_femmes'] ?? $d['nombreFemmes'] ?? 0),
-            'nombre_enfants' => (int) ($d['nombre_enfants'] ?? $d['nombreEnfants'] ?? 0),
-            'annee_construction' => isset($d['anneeConstruction']) || isset($d['annee_construction']) ? (int) ($d['anneeConstruction'] ?? $d['annee_construction']) : null,
-            'nombre_pieces' => isset($d['nombrePieces']) || isset($d['nombre_pieces']) ? (int) ($d['nombrePieces'] ?? $d['nombre_pieces']) : null,
-            'nombre_etages' => isset($d['nombreEtages']) || isset($d['nombre_etages']) ? (int) ($d['nombreEtages'] ?? $d['nombre_etages']) : null,
-            'occupation' => $d['occupation'] ?? null,
-            'materiau_murs' => $d['materiauMurs'] ?? $d['materiau_murs'] ?? null,
-            'materiau_toiture' => $d['materiauToiture'] ?? $d['materiau_toiture'] ?? null,
-            'materiau_sol' => $d['materiauSol'] ?? $d['materiau_sol'] ?? null,
-            'etat_general' => $d['etatGeneral'] ?? $d['etat_general'] ?? null,
-            'acces_voirie' => $d['accesVoirie'] ?? $d['acces_voirie'] ?? null,
-            'acces_internet' => $d['accesInternet'] ?? $d['acces_internet'] ?? null,
-            'carre_id' => $d['carre_id'] ?? $d['carreId'] ?? null,
-            'recensement_id' => $d['recensement_id'] ?? $d['recensementId'] ?? null,
-            'reference_cadastrale' => $d['reference_cadastrale'] ?? $d['referenceCadastrale'] ?? null,
-            'usage_principal_id' => $this->legacyParam($d['usage_principal_id'] ?? $d['usagePrincipalId'] ?? $d['usage_principal'] ?? $d['usage'] ?? null, CategorieActivite::class),
-            'type_construction_id' => $this->legacyParam($d['type_construction_id'] ?? $d['typeConstructionId'] ?? $d['type_construction'] ?? $d['typeHabitation'] ?? null, TypeBatiment::class),
-            'statut_foncier_id' => $this->legacyParam($d['statut_foncier_id'] ?? $d['statutFoncierId'] ?? $d['statut_foncier'] ?? $d['statutFoncier'] ?? null, TypePropriete::class),
-            'source_eau_id' => $this->legacyParam($d['source_eau_id'] ?? $d['sourceEauId'] ?? $d['source_eau'] ?? $d['accesEau'] ?? null, SourceEau::class),
-            'source_energie_id' => $this->legacyParam($d['source_energie_id'] ?? $d['sourceEnergieId'] ?? $d['source_energie'] ?? $d['accesElectricite'] ?? null, SourceEnergie::class),
-            'assainissement_id' => $this->legacyParam($d['assainissement_id'] ?? $d['assainissementId'] ?? $d['assainissement'] ?? $d['accesAssainissement'] ?? null, Assainissement::class),
-            'gestion_dechet_id' => $this->legacyParam($d['gestion_dechet_id'] ?? $d['gestionDechetId'] ?? $d['gestion_dechet'] ?? $d['gestionDechets'] ?? null, GestionDechet::class),
-            'gps_latitude' => $d['gps_latitude'] ?? $d['gpsLatitude'] ?? null,
-            'gps_longitude' => $d['gps_longitude'] ?? $d['gpsLongitude'] ?? null,
-            'gps_altitude' => $d['gps_altitude'] ?? $d['gpsAltitude'] ?? null,
-            'gps_precision' => $d['gps_precision'] ?? $d['gpsPrecision'] ?? null,
-            'gps_date_capture' => $d['gps_date_capture'] ?? $d['gpsDateCapture'] ?? null,
-            'proprietaire_nom' => $d['proprietaire_nom'] ?? $d['proprietaireNom'] ?? null,
-            'proprietaire_telephone' => $d['proprietaire_telephone'] ?? $d['proprietaireTelephone'] ?? null,
-            'statut' => MaisonStatut::SOUMIS,
-            'documents' => is_array($d['documents'] ?? null) ? $d['documents'] : [],
-        ];
-    }
-
-    private function legacyOperateur(array $o): array
-    {
-        $m = [];
-        $m['nom_commercial'] = $o['nomCommercial'] ?? 'Inconnu';
-        $m['nom_entreprise'] = ($o['raisonSociale'] ?? null) ?: ($o['nomCommercial'] ?? 'Inconnu');
-        $parts = explode(' ', $o['promoteur'] ?? 'Inconnu', 2);
-        $m['promoteur_prenom'] = $parts[0] ?? 'Inconnu';
-        $m['promoteur_nom'] = $parts[1] ?? 'Inconnu';
-        $m['telephone'] = $o['telephone'] ?? null;
-        $m['email'] = $o['email'] ?? null;
-        $m['adresse'] = $o['adresse'] ?? '';
-        $m['rccm'] = $o['rccm'] ?? null;
-        $m['nif'] = $o['nif'] ?? null;
-        $catName = $o['categorie'] ?? 'Informel';
-        $cat = CategorieOperateur::where('nom', 'like', "%{$catName}%")->orWhere('code', 'like', "%{$catName}%")->first()
-            ?? CategorieOperateur::first();
-        if ($cat) {
-            $m['categorie_id'] = $cat->id;
-        }
-        $secName = $o['secteurActivite'] ?? 'Commerce';
-        $sec = Secteur::where('nom', 'like', "%{$secName}%")->orWhere('code', 'like', "%{$secName}%")->first()
-            ?? Secteur::first();
-        if ($sec) {
-            $m['secteur_id'] = $sec->id;
-        }
-        $effectif = isset($o['effectif']) ? (int) $o['effectif'] : 1;
-        $m['effectif_total'] = $effectif;
-        $m['effectif_hommes'] = $effectif;
-        $m['effectif_femmes'] = 0;
-        $m['effectif_permanents'] = $effectif;
-        $m['effectif_temporaires'] = 0;
-        $m['taille'] = match (true) {
-            $effectif < 10 => EntrepriseTaille::MICRO,
-            $effectif < 50 => EntrepriseTaille::PETITE,
-            $effectif < 250 => EntrepriseTaille::MOYENNE,
-            default => EntrepriseTaille::GRANDE,
-        };
-        $m['adresse_descriptive'] = trim('Situation Fiscale: '.($o['situationFiscale'] ?? 'N/A')."\n".'Statut Local: '.($o['statutLocal'] ?? 'N/A')."\n".'Date de création: '.($o['dateCreation'] ?? 'N/A'));
-        $m['statut'] = OperateurStatut::SOUMIS;
-        $m['carre_id'] = $o['carreId'] ?? $o['carre_id'] ?? null;
-        $m['quartier_id'] = $o['quartierId'] ?? $o['quartier_id'] ?? null;
-        $m['gps_latitude'] = $o['gpsLatitude'] ?? $o['gps_latitude'] ?? null;
-        $m['gps_longitude'] = $o['gpsLongitude'] ?? $o['gps_longitude'] ?? null;
-
-        return $m;
-    }
-
-    private function legacyParam(mixed $value, string $modelClass): ?string
-    {
-        if (! is_string($value) || $value === '') {
-            return null;
-        }
-        if (Str::isUuid($value)) {
-            return $value;
-        }
-        $found = $modelClass::where('id', $value)->orWhere('nom', 'like', "%{$value}%")->orWhere('code', 'like', "%{$value}%")->first();
-
-        return $found ? (string) $found->id : null;
     }
 
     private function legacyAttachMedia(Maison $maison, mixed $doc): void
