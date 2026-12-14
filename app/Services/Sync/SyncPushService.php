@@ -18,7 +18,6 @@ use App\Services\TaxAssignmentService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -46,6 +45,9 @@ use Illuminate\Validation\ValidationException;
  *   ou uuid d'une fiche d'un autre type → `conflict` / `uuid_collision` explicite (plus d'échec SQL permanent).
  * - [BE-034] Opérateur enregistré sans créance → taxes applicables affectées dans la même transaction
  *   (TaxAssignmentService::autoAssignTaxesForOperateur, a01, non modifié).
+ * - [BE-035] Pièces jointes de l'habitat contrôlées avant écriture (SyncMediaAttacher) : document
+ *   illisible / type refusé / trop gros → `rejected` / `validation` (`documents.<i>`) ; erreur de
+ *   stockage → fiche annulée (`server_error`) et fichiers déjà écrits supprimés du disque.
  */
 class SyncPushService
 {
@@ -64,6 +66,7 @@ class SyncPushService
         private readonly HouseholdCompositionService $composition,
         private readonly ResubmissionHistorian $historian,
         private readonly TaxAssignmentService $taxAssignment,
+        private readonly SyncMediaAttacher $media,
     ) {}
 
     /**
@@ -156,10 +159,16 @@ class SyncPushService
                 return SyncRecordResult::rejected($type, $uuid, 'validation', 'Identifiant de fiche invalide.', ['uuid' => ['L\'identifiant doit être un UUID.']]);
             }
 
-            return DB::transaction(fn () => $this->writeRecord($user, $type, $uuid, $raw));
+            $result = DB::transaction(fn () => $this->writeRecord($user, $type, $uuid, $raw));
+            $this->media->commit();
+
+            return $result;
         } catch (SyncRecordOutcome $outcome) {
+            $this->media->discard();
+
             return $outcome->result;
         } catch (\Throwable $e) {
+            $this->media->discard(); // BE-035 : pas de fichier orphelin si la fiche est annulée
             report($e);
 
             return SyncRecordResult::rejected($type, $uuid, 'server_error', self::SERVER_ERROR_MESSAGE);
@@ -215,7 +224,8 @@ class SyncPushService
             'habitat' => $this->completeness->normalizeMaison($raw),
             'operateur' => $this->completeness->normalizeOperateur($raw),
         };
-        $errors = $normalized->errors + $this->extraErrors($type, $normalized);
+        [$documents, $documentErrors] = $type === 'habitat' ? $this->media->prepare($raw['documents'] ?? null) : [[], []];
+        $errors = $normalized->errors + $this->extraErrors($type, $normalized) + $documentErrors;
         if ($errors !== []) {
             throw new SyncRecordOutcome(SyncRecordResult::rejected(
                 $type, $uuid, 'validation', 'Données invalides : corrigez les champs signalés puis renvoyez la fiche.', $errors,
@@ -295,10 +305,8 @@ class SyncPushService
             $this->taxAssignment->autoAssignTaxesForOperateur($record);
         }
 
-        if ($type === 'habitat' && is_array($raw['documents'] ?? null)) {
-            foreach ($raw['documents'] as $doc) {
-                $this->legacyAttachMedia($record, $doc);
-            }
+        if ($type === 'habitat') {
+            $this->media->attach($record, $documents); // BE-035 : erreur de stockage → fiche annulée
         }
 
         if ($previousStatus !== null) {
@@ -447,39 +455,5 @@ class SyncPushService
         }
 
         return null;
-    }
-
-    private function legacyAttachMedia(Maison $maison, mixed $doc): void
-    {
-        $base64 = is_array($doc) ? ($doc['base64'] ?? $doc['preview'] ?? null) : null;
-        if (! is_string($base64) || ! (str_starts_with($base64, 'data:') || strlen($base64) > 100)) {
-            return;
-        }
-        try {
-            $ext = 'jpg';
-            $data = $base64;
-            if (preg_match('/^data:image\/(\w+);base64,/', $base64, $mm)) {
-                $ext = strtolower($mm[1]);
-                $data = substr($base64, strpos($base64, ',') + 1);
-            } elseif (preg_match('/^data:application\/pdf;base64,/', $base64)) {
-                $ext = 'pdf';
-                $data = substr($base64, strpos($base64, ',') + 1);
-            }
-            $decoded = base64_decode($data);
-            if ($decoded === false) {
-                return;
-            }
-            // SYNC-005 : un même fichier n'est jamais attaché deux fois à la même fiche.
-            $mediaHash = hash('sha256', $decoded);
-            if ($maison->media()->get()->contains(fn ($m) => $m->getCustomProperty('sync_hash') === $mediaHash)) {
-                return;
-            }
-            $tmp = sys_get_temp_dir().'/'.Str::uuid().'.'.$ext;
-            file_put_contents($tmp, $decoded);
-            $type = $doc['type'] ?? 'facade';
-            $maison->addMedia($tmp)->withCustomProperties(['sync_hash' => $mediaHash])->toMediaCollection(in_array($type, ['foncier', 'cadastre'], true) ? 'documents_cadastre' : 'photos_habitation');
-        } catch (\Throwable $e) {
-            Log::warning('Erreur lors de l\'attachement du média base64: '.$e->getMessage());
-        }
     }
 }
