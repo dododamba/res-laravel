@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ModePaiement;
 use App\Models\Agent;
 use App\Models\Operateur;
 use App\Models\PaiementTaxe;
@@ -11,6 +12,7 @@ use App\Models\TaxeOperateur;
 use App\Services\PaymentProcessingService;
 use App\Services\TaxAssignmentService;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class PaiementTaxeController extends Controller
 {
@@ -108,7 +110,7 @@ class PaiementTaxeController extends Controller
         $request->validate([
             'taxe_operateur_id' => 'required|exists:taxe_operateurs,id',
             'montant' => 'required|numeric|min:1',
-            'mode_paiement' => 'required|string',
+            'mode_paiement' => ['required', 'string', Rule::enum(ModePaiement::class)], // BE-009
             'date_paiement' => 'required|date',
             'reference' => 'nullable|string|max:255',
             'numero_recu' => 'nullable|string|max:100|unique:paiement_taxes,numero_recu',

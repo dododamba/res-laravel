@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\ModePaiement;
 use App\Enums\TaxeStatut;
 use App\Models\AuditLog;
 use App\Models\HistoriquePaiement;
@@ -50,6 +51,14 @@ class TaxPaymentService
     {
         $actor ??= auth()->user();
         unset($data['agent_id']);
+
+        // BE-009 : mode de paiement contrôlé contre l'énumération (avant : ValueError → 500 à
+        // l'enregistrement). Couvre /tax-payments et chaque paiement de /tax-payments/sync.
+        if (! is_string($data['mode_paiement'] ?? null) || ModePaiement::tryFrom($data['mode_paiement']) === null) {
+            throw ValidationException::withMessages([
+                'mode_paiement' => ['Mode de paiement inconnu. Valeurs acceptées : '.implode(', ', array_column(ModePaiement::cases(), 'value')).'.'],
+            ]);
+        }
 
         return DB::transaction(function () use ($data, $actor) {
 

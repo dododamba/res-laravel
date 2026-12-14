@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\v1;
 
+use App\Enums\ModePaiement;
 use App\Http\Controllers\Controller;
 use App\Models\PaiementTaxe;
 use App\Services\AgentScopeService;
@@ -9,6 +10,7 @@ use App\Services\PaymentProcessingService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class PaiementApiController extends Controller
 {
@@ -59,7 +61,7 @@ class PaiementApiController extends Controller
         $validated = $request->validate([
             'taxe_operateur_id' => 'required|exists:taxe_operateurs,id',
             'montant' => 'required|numeric|min:1',
-            'mode_paiement' => 'required|string',
+            'mode_paiement' => ['required', 'string', Rule::enum(ModePaiement::class)], // BE-009
             'date_paiement' => 'nullable|date',
             'reference' => 'nullable|string|max:255',
             'numero_recu' => 'nullable|string|max:100',

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\v1;
 
+use App\Enums\ModePaiement;
 use App\Enums\TaxeStatut;
 use App\Http\Controllers\Controller;
 use App\Models\Affectation;
@@ -12,7 +13,6 @@ use App\Services\AgentScopeService;
 use App\Services\TaxAssignmentService;
 use App\Services\TaxCalculationService;
 use App\Services\TaxPaymentService;
-use App\Traits\ApiResponse;
 /**
  * MobileTaxApiController
  *
@@ -22,8 +22,10 @@ use App\Traits\ApiResponse;
  *   POST /api/v1/tax-payments/sync          → Synchroniser un lot hors-ligne
  *   GET  /api/v1/mobile/tax-dashboard       → KPIs fiscaux de l'enquêteur
  */
+use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class MobileTaxApiController extends Controller
 {
@@ -113,7 +115,7 @@ class MobileTaxApiController extends Controller
             'selected_tax_type_id' => 'nullable|string',
             'taxe_code' => 'nullable|string',
             'montant' => 'required|numeric|min:1',
-            'mode_paiement' => 'required|string',
+            'mode_paiement' => ['required', 'string', Rule::enum(ModePaiement::class)], // BE-009
             'date_paiement' => 'nullable|date',
             'reference' => 'nullable|string|max:255',
             'numero_recu' => 'nullable|string|max:100',
