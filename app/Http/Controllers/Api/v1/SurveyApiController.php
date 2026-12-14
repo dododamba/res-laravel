@@ -51,11 +51,15 @@ class SurveyApiController extends Controller
             $recensement = new Recensement;
             $recensement->fill($validated);
 
-            // UUID par défaut de secours
+            // BE-006 : l'uuid fourni par le client est aussi l'id serveur (avant : id NULL → insertion en
+            // échec dès qu'un uuid était transmis) ; à défaut, un uuid est généré.
             if (empty($recensement->uuid)) {
                 $recensement->uuid = (string) Str::uuid();
-                $recensement->id = $recensement->uuid;
             }
+            $recensement->id = $recensement->uuid;
+
+            // BE-006 : l'enquêteur est l'agent du jeton (colonne non assignable en masse, BE-014).
+            $recensement->enqueteur_id = auth()->user()?->agent?->id;
 
             if (empty($recensement->nom_recensement)) {
                 $recensement->nom_recensement = 'SOC-MOB-'.uniqid();
