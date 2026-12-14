@@ -11,39 +11,76 @@ use Spatie\MediaLibrary\InteractsWithMedia;
 
 class PaiementTaxe extends Model implements HasMedia
 {
-    use SoftDeletes, InteractsWithMedia;
+    use InteractsWithMedia, SoftDeletes;
 
     protected $table = 'paiement_taxes';
+
     protected $keyType = 'string';
+
     public $incrementing = false;
 
     protected $guarded = [];
 
     protected $casts = [
-        'date_paiement'  => 'datetime',
-        'montant'        => 'float',
-        'mode_paiement'  => ModePaiement::class,
+        'date_paiement' => 'datetime',
+        'montant' => 'float',
+        'mode_paiement' => ModePaiement::class,
         // GPS
-        'gps_latitude'   => 'float',
-        'gps_longitude'  => 'float',
-        'gps_altitude'   => 'float',
-        'gps_accuracy'   => 'float',
+        'gps_latitude' => 'float',
+        'gps_longitude' => 'float',
+        'gps_altitude' => 'float',
+        'gps_accuracy' => 'float',
     ];
 
-    public function getLatitudeAttribute() { return $this->gps_latitude; }
-    public function setLatitudeAttribute($val) { $this->attributes['gps_latitude'] = $val; }
+    public function getLatitudeAttribute()
+    {
+        return $this->gps_latitude;
+    }
 
-    public function getLongitudeAttribute() { return $this->gps_longitude; }
-    public function setLongitudeAttribute($val) { $this->attributes['gps_longitude'] = $val; }
+    public function setLatitudeAttribute($val)
+    {
+        $this->attributes['gps_latitude'] = $val;
+    }
 
-    public function getAltitudeAttribute() { return $this->gps_altitude; }
-    public function setAltitudeAttribute($val) { $this->attributes['gps_altitude'] = $val; }
+    public function getLongitudeAttribute()
+    {
+        return $this->gps_longitude;
+    }
 
-    public function getPrecisionGpsAttribute() { return $this->gps_accuracy; }
-    public function setPrecisionGpsAttribute($val) { $this->attributes['gps_accuracy'] = $val; }
+    public function setLongitudeAttribute($val)
+    {
+        $this->attributes['gps_longitude'] = $val;
+    }
 
-    public function getPeriodeFiscaleAttribute() { return $this->periode; }
-    public function setPeriodeFiscaleAttribute($val) { $this->attributes['periode'] = $val; }
+    public function getAltitudeAttribute()
+    {
+        return $this->gps_altitude;
+    }
+
+    public function setAltitudeAttribute($val)
+    {
+        $this->attributes['gps_altitude'] = $val;
+    }
+
+    public function getPrecisionGpsAttribute()
+    {
+        return $this->gps_accuracy;
+    }
+
+    public function setPrecisionGpsAttribute($val)
+    {
+        $this->attributes['gps_accuracy'] = $val;
+    }
+
+    public function getPeriodeFiscaleAttribute()
+    {
+        return $this->periode;
+    }
+
+    public function setPeriodeFiscaleAttribute($val)
+    {
+        $this->attributes['periode'] = $val;
+    }
 
     protected static function booted()
     {
@@ -55,7 +92,7 @@ class PaiementTaxe extends Model implements HasMedia
                 $model->{$model->getKeyName()} = $model->uuid;
             }
             if (empty($model->numero_recu)) {
-                $model->numero_recu = 'REC-' . date('Ymd') . '-' . strtoupper(Str::random(6));
+                $model->numero_recu = 'REC-'.date('Ymd').'-'.strtoupper(Str::random(6));
             }
         });
     }
@@ -78,7 +115,7 @@ class PaiementTaxe extends Model implements HasMedia
     public function registerMediaCollections(): void
     {
         $this->addMediaCollection('justificatifs_paiement')
-             ->acceptsMimeTypes(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
+            ->acceptsMimeTypes(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
     }
 
     /**

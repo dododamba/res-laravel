@@ -4,13 +4,12 @@ namespace App\Http\Controllers\Api\v1;
 
 use App\Http\Controllers\Controller;
 use App\Models\Maison;
-use App\Models\Recensement;
 use App\Models\Operateur;
-use App\Traits\ApiResponse;
-use Illuminate\Http\Request;
-use Illuminate\Http\JsonResponse;
-
+use App\Models\Recensement;
 use App\Services\AgentScopeService;
+use App\Traits\ApiResponse;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class SearchApiController extends Controller
 {
@@ -37,7 +36,7 @@ class SearchApiController extends Controller
         $perPage = (int) $request->input('per_page', 15);
 
         // RÈGLE DE SÉCURITÉ : Vérifier l'habilitation de l'agent si un quartier est explicitement demandé
-        if ($quartierId && !$this->scopeService->canAccessQuartier($quartierId)) {
+        if ($quartierId && ! $this->scopeService->canAccessQuartier($quartierId)) {
             return $this->buildResponse(
                 success: false,
                 message: "Accès refusé : Le quartier demandé ne fait pas partie de votre périmètre d'affectation.",
@@ -45,7 +44,7 @@ class SearchApiController extends Controller
             );
         }
 
-        if ($carreId && !$this->scopeService->canAccessCarre($carreId)) {
+        if ($carreId && ! $this->scopeService->canAccessCarre($carreId)) {
             return $this->buildResponse(
                 success: false,
                 message: "Accès refusé : Le carré demandé ne fait pas partie de votre périmètre d'affectation.",
@@ -59,13 +58,13 @@ class SearchApiController extends Controller
         if (in_array($type, ['all', 'habitat', 'maison'])) {
             $maisonQuery = Maison::with(['carre.quartier']);
 
-            if (!empty($q)) {
+            if (! empty($q)) {
                 $maisonQuery->where(function ($query) use ($q) {
                     $query->where('numero_porte', 'like', "%{$q}%")
-                          ->orWhere('adresse', 'like', "%{$q}%")
-                          ->orWhere('reference_cadastrale', 'like', "%{$q}%")
-                          ->orWhere('proprietaire_nom', 'like', "%{$q}%")
-                          ->orWhere('proprietaire_telephone', 'like', "%{$q}%");
+                        ->orWhere('adresse', 'like', "%{$q}%")
+                        ->orWhere('reference_cadastrale', 'like', "%{$q}%")
+                        ->orWhere('proprietaire_nom', 'like', "%{$q}%")
+                        ->orWhere('proprietaire_telephone', 'like', "%{$q}%");
                 });
             }
 
@@ -86,12 +85,12 @@ class SearchApiController extends Controller
             foreach ($maisons as $m) {
                 $quartierObj = $m->carre && $m->carre->quartier ? [
                     'id' => $m->carre->quartier->id,
-                    'nom' => $m->carre->quartier->nom
+                    'nom' => $m->carre->quartier->nom,
                 ] : null;
 
                 $carreObj = $m->carre ? [
                     'id' => $m->carre->id,
-                    'nom' => $m->carre->nom
+                    'nom' => $m->carre->nom,
                 ] : null;
 
                 $statutVal = is_object($m->statut) ? ($m->statut->value ?? $m->statut->name ?? 'VALIDE') : ($m->statut ?: 'VALIDE');
@@ -100,8 +99,8 @@ class SearchApiController extends Controller
                     'id' => (string) $m->id,
                     'type' => 'habitat',
                     'type_label' => 'Habitation',
-                    'titre' => "Porte N° " . ($m->numero_porte ?: 'S/N'),
-                    'sous_titre' => $m->adresse ?: ($carreObj ? "Carré: {$carreObj['nom']}" : "Habitation"),
+                    'titre' => 'Porte N° '.($m->numero_porte ?: 'S/N'),
+                    'sous_titre' => $m->adresse ?: ($carreObj ? "Carré: {$carreObj['nom']}" : 'Habitation'),
                     'code_ref' => $m->reference_cadastrale ?: ("PORTE-{$m->numero_porte}"),
                     'telephone' => $m->proprietaire_telephone ?: '',
                     'statut' => $statutVal,
@@ -111,7 +110,7 @@ class SearchApiController extends Controller
                     'details' => [
                         'proprietaire' => $m->proprietaire_nom,
                         'habitants_total' => ($m->nombre_hommes + $m->nombre_femmes + $m->nombre_enfants),
-                    ]
+                    ],
                 ];
             }
         }
@@ -120,14 +119,14 @@ class SearchApiController extends Controller
         if (in_array($type, ['all', 'menage', 'household'])) {
             $recensementQuery = Recensement::with(['quartier', 'carre']);
 
-            if (!empty($q)) {
+            if (! empty($q)) {
                 // DB-006 : colonnes réelles de `recensements` (chef_menage_nom, chef_menage_telephone,
                 // telephone_chef et numero_fiche n'existent pas et provoquaient une erreur SQL).
                 $recensementQuery->where(function ($query) use ($q) {
                     $query->where('chef_nom', 'like', "%{$q}%")
-                          ->orWhere('chef_prenom', 'like', "%{$q}%")
-                          ->orWhere('chef_telephone', 'like', "%{$q}%")
-                          ->orWhere('adresse', 'like', "%{$q}%");
+                        ->orWhere('chef_prenom', 'like', "%{$q}%")
+                        ->orWhere('chef_telephone', 'like', "%{$q}%")
+                        ->orWhere('adresse', 'like', "%{$q}%");
                 });
             }
 
@@ -144,16 +143,16 @@ class SearchApiController extends Controller
             $recensements = $recensementQuery->orderBy('created_at', 'desc')->limit(50)->get();
 
             foreach ($recensements as $r) {
-                $chefNomComplet = trim(($r->chef_prenom ?? '') . ' ' . ($r->chef_nom ?? 'Inconnu'));
+                $chefNomComplet = trim(($r->chef_prenom ?? '').' '.($r->chef_nom ?? 'Inconnu'));
 
                 $quartierObj = $r->quartier ? [
                     'id' => $r->quartier->id,
-                    'nom' => $r->quartier->nom
+                    'nom' => $r->quartier->nom,
                 ] : null;
 
                 $carreObj = $r->carre ? [
                     'id' => $r->carre->id,
-                    'nom' => $r->carre->nom
+                    'nom' => $r->carre->nom,
                 ] : null;
 
                 $statutVal = is_object($r->statut) ? ($r->statut->value ?? $r->statut->name ?? 'VALIDE') : ($r->statut ?: 'VALIDE');
@@ -162,8 +161,8 @@ class SearchApiController extends Controller
                     'id' => (string) $r->id,
                     'type' => 'menage',
                     'type_label' => 'Ménage',
-                    'titre' => "Ménage " . ($chefNomComplet ?: 'Anonyme'),
-                    'sous_titre' => "Fiche: " . substr($r->id, 0, 8) . " • " . ($r->nombre_personnes ?: 1) . " occupant(s)",
+                    'titre' => 'Ménage '.($chefNomComplet ?: 'Anonyme'),
+                    'sous_titre' => 'Fiche: '.substr($r->id, 0, 8).' • '.($r->nombre_personnes ?: 1).' occupant(s)',
                     'code_ref' => (string) $r->id,
                     'telephone' => $r->chef_telephone ?: '',
                     'statut' => $statutVal,
@@ -173,7 +172,7 @@ class SearchApiController extends Controller
                     'details' => [
                         'chef' => $chefNomComplet,
                         'occupants' => $r->nombre_personnes ?: 1,
-                    ]
+                    ],
                 ];
             }
         }
@@ -182,16 +181,16 @@ class SearchApiController extends Controller
         if (in_array($type, ['all', 'operateur', 'fiscal'])) {
             $operateurQuery = Operateur::with(['quartier', 'carre']);
 
-            if (!empty($q)) {
+            if (! empty($q)) {
                 $operateurQuery->where(function ($query) use ($q) {
                     $query->where('nom_commercial', 'like', "%{$q}%")
-                          ->orWhere('nom_entreprise', 'like', "%{$q}%")
-                          ->orWhere('promoteur_nom', 'like', "%{$q}%")
-                          ->orWhere('promoteur_prenom', 'like', "%{$q}%")
-                          ->orWhere('telephone', 'like', "%{$q}%")
-                          ->orWhere('rccm', 'like', "%{$q}%")
-                          ->orWhere('nif', 'like', "%{$q}%")
-                          ->orWhere('adresse', 'like', "%{$q}%");
+                        ->orWhere('nom_entreprise', 'like', "%{$q}%")
+                        ->orWhere('promoteur_nom', 'like', "%{$q}%")
+                        ->orWhere('promoteur_prenom', 'like', "%{$q}%")
+                        ->orWhere('telephone', 'like', "%{$q}%")
+                        ->orWhere('rccm', 'like', "%{$q}%")
+                        ->orWhere('nif', 'like', "%{$q}%")
+                        ->orWhere('adresse', 'like', "%{$q}%");
                 });
             }
 
@@ -209,16 +208,16 @@ class SearchApiController extends Controller
 
             foreach ($operateurs as $op) {
                 $nomCommercial = $op->nom_commercial ?: $op->nom_entreprise ?: 'Entreprise S/N';
-                $promoteur = trim(($op->promoteur_prenom ?? '') . ' ' . ($op->promoteur_nom ?? ''));
+                $promoteur = trim(($op->promoteur_prenom ?? '').' '.($op->promoteur_nom ?? ''));
 
                 $quartierObj = $op->quartier ? [
                     'id' => $op->quartier->id,
-                    'nom' => $op->quartier->nom
+                    'nom' => $op->quartier->nom,
                 ] : null;
 
                 $carreObj = $op->carre ? [
                     'id' => $op->carre->id,
-                    'nom' => $op->carre->nom
+                    'nom' => $op->carre->nom,
                 ] : null;
 
                 $statutVal = is_object($op->statut) ? ($op->statut->value ?? $op->statut->name ?? 'VALIDE') : ($op->statut ?: 'VALIDE');
@@ -228,8 +227,8 @@ class SearchApiController extends Controller
                     'type' => 'operateur',
                     'type_label' => 'Opérateur Économique',
                     'titre' => $nomCommercial,
-                    'sous_titre' => "Promoteur: " . ($promoteur ?: 'Non renseigné') . ($op->nif ? " • NIF: {$op->nif}" : ""),
-                    'code_ref' => $op->nif ?: $op->rccm ?: (string)$op->id,
+                    'sous_titre' => 'Promoteur: '.($promoteur ?: 'Non renseigné').($op->nif ? " • NIF: {$op->nif}" : ''),
+                    'code_ref' => $op->nif ?: $op->rccm ?: (string) $op->id,
                     'telephone' => $op->telephone ?: '',
                     'statut' => $statutVal,
                     'quartier' => $quartierObj,
@@ -240,7 +239,7 @@ class SearchApiController extends Controller
                         'nif' => $op->nif,
                         'rccm' => $op->rccm,
                         'taille' => is_object($op->taille) ? ($op->taille->value ?? $op->taille->name ?? '') : ($op->taille ?: ''),
-                    ]
+                    ],
                 ];
             }
         }
@@ -258,7 +257,7 @@ class SearchApiController extends Controller
 
         return $this->buildResponse(
             success: true,
-            message: "Résultats de recherche récupérés avec succès.",
+            message: 'Résultats de recherche récupérés avec succès.',
             data: $paginatedItems,
             meta: [
                 'current_page' => $page,

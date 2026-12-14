@@ -4,12 +4,12 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
-use Carbon\Carbon;
 
 class LoginController extends Controller
 {
@@ -87,7 +87,7 @@ class LoginController extends Controller
             ]);
         }
 
-        if (!$user->is_active || $user->status !== 'active') {
+        if (! $user->is_active || $user->status !== 'active') {
             return back()->withInput($request->only('email'))->withErrors([
                 'email' => 'Votre compte d\'accès est inactif ou suspendu. Veuillez contacter votre administrateur.',
             ]);

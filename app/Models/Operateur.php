@@ -2,8 +2,8 @@
 
 namespace App\Models;
 
-use App\Enums\OperateurStatut;
 use App\Enums\EntrepriseTaille;
+use App\Enums\OperateurStatut;
 use App\Models\Traits\HasUserFilter;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -13,9 +13,10 @@ use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
 class Operateur extends Model implements HasMedia
 {
-    use SoftDeletes, HasUserFilter, InteractsWithMedia;
+    use HasUserFilter, InteractsWithMedia, SoftDeletes;
 
     protected $keyType = 'string';
+
     public $incrementing = false;
 
     /**
@@ -42,18 +43,18 @@ class Operateur extends Model implements HasMedia
     public function registerMediaCollections(): void
     {
         $this->addMediaCollection('photos_commerce')
-             ->acceptsMimeTypes(['image/jpeg', 'image/png', 'image/webp']);
+            ->acceptsMimeTypes(['image/jpeg', 'image/png', 'image/webp']);
 
         $this->addMediaCollection('documents_commerciaux')
-             ->acceptsMimeTypes(['application/pdf', 'image/jpeg', 'image/png']);
+            ->acceptsMimeTypes(['application/pdf', 'image/jpeg', 'image/png']);
     }
 
-    public function registerMediaConversions(Media $media = null): void
+    public function registerMediaConversions(?Media $media = null): void
     {
         $this->addMediaConversion('thumb')
-             ->width(150)
-             ->height(150)
-             ->sharpen(10);
+            ->width(150)
+            ->height(150)
+            ->sharpen(10);
     }
 
     /**
@@ -158,7 +159,10 @@ class Operateur extends Model implements HasMedia
     public function getTauxRecouvrementAttribute(): float
     {
         $du = $this->total_du;
-        if ($du <= 0) return 100.0;
+        if ($du <= 0) {
+            return 100.0;
+        }
+
         return round(($this->total_paye / $du) * 100, 2);
     }
 }

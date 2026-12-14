@@ -27,11 +27,11 @@ class PaiementApiController extends Controller
             $search = $request->input('q');
             $query->where(function ($q) use ($search) {
                 $q->where('numero_recu', 'like', "%{$search}%")
-                  ->orWhere('reference', 'like', "%{$search}%")
-                  ->orWhereHas('taxeOperateur.operateur', function ($opQ) use ($search) {
-                      $opQ->where('nom_entreprise', 'like', "%{$search}%")
-                          ->orWhere('nom_commercial', 'like', "%{$search}%");
-                  });
+                    ->orWhere('reference', 'like', "%{$search}%")
+                    ->orWhereHas('taxeOperateur.operateur', function ($opQ) use ($search) {
+                        $opQ->where('nom_entreprise', 'like', "%{$search}%")
+                            ->orWhere('nom_commercial', 'like', "%{$search}%");
+                    });
             });
         }
 
@@ -47,7 +47,7 @@ class PaiementApiController extends Controller
 
         return $this->buildResponse(
             success: true,
-            message: "Liste des paiements récupérée.",
+            message: 'Liste des paiements récupérée.',
             data: $paiements
         );
     }
@@ -77,14 +77,14 @@ class PaiementApiController extends Controller
         // Gestion de la photo du reçu papier
         if ($request->hasFile('justificatif')) {
             $paiement->addMediaFromRequest('justificatif')
-                     ->toMediaCollection('justificatifs_paiement');
+                ->toMediaCollection('justificatifs_paiement');
         }
 
         $paiement->load(['taxeOperateur.taxe', 'taxeOperateur.operateur']);
 
         return $this->buildResponse(
             success: true,
-            message: "Encaissement enregistré avec succès.",
+            message: 'Encaissement enregistré avec succès.',
             data: [
                 'id' => $paiement->id,
                 'numero_recu' => $paiement->numero_recu,

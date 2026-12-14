@@ -25,8 +25,8 @@ class TaxeApiController extends Controller
             $search = $request->input('q');
             $query->where(function ($q) use ($search) {
                 $q->where('nom', 'like', "%{$search}%")
-                  ->orWhere('code', 'like', "%{$search}%")
-                  ->orWhere('categorie', 'like', "%{$search}%");
+                    ->orWhere('code', 'like', "%{$search}%")
+                    ->orWhere('categorie', 'like', "%{$search}%");
             });
         }
 
@@ -42,7 +42,7 @@ class TaxeApiController extends Controller
 
         return $this->buildResponse(
             success: true,
-            message: "Liste des taxes récupérée avec succès.",
+            message: 'Liste des taxes récupérée avec succès.',
             data: $taxes
         );
     }
@@ -55,7 +55,7 @@ class TaxeApiController extends Controller
 
         return $this->buildResponse(
             success: true,
-            message: "Détails de la taxe récupérés.",
+            message: 'Détails de la taxe récupérés.',
             data: $taxe
         );
     }
@@ -89,7 +89,7 @@ class TaxeApiController extends Controller
 
         return $this->buildResponse(
             success: true,
-            message: "Taxe créée avec succès.",
+            message: 'Taxe créée avec succès.',
             data: $taxe,
             statusCode: 201
         );
@@ -103,7 +103,7 @@ class TaxeApiController extends Controller
 
         $validated = $request->validate([
             'nom' => 'sometimes|string|max:255',
-            'code' => 'sometimes|string|max:50|unique:taxes,code,' . $taxe->id,
+            'code' => 'sometimes|string|max:50|unique:taxes,code,'.$taxe->id,
             'categorie' => 'sometimes|string|max:100',
             'montant' => 'sometimes|numeric|min:0',
             'mode_calcul' => 'sometimes|string',
@@ -119,7 +119,7 @@ class TaxeApiController extends Controller
 
         return $this->buildResponse(
             success: true,
-            message: "Taxe mise à jour avec succès.",
+            message: 'Taxe mise à jour avec succès.',
             data: $taxe
         );
     }
@@ -133,7 +133,7 @@ class TaxeApiController extends Controller
 
         return $this->buildResponse(
             success: true,
-            message: "Taxe supprimée avec succès."
+            message: 'Taxe supprimée avec succès.'
         );
     }
 }

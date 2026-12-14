@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\MaisonStatut;
 use App\Models\Maison;
 use App\Models\Parameters\Carre;
-use App\Enums\MaisonStatut;
 use App\Services\Workflow\MaisonWorkflowService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -71,6 +71,7 @@ class MaisonController extends Controller
         Gate::authorize('create', Maison::class);
 
         $carres = Carre::active()->orderBy('nom')->get();
+
         return view('maison.create', compact('carres'));
     }
 
@@ -83,7 +84,7 @@ class MaisonController extends Controller
 
         $data = $request->validate($this->rules());
 
-        $maison = new Maison();
+        $maison = new Maison;
         // BE-014 : uniquement les champs validés (statut, enqueteur/controleur/validateur non forçables).
         $maison->fill(Arr::except($data, self::FILE_FIELDS));
         $maison->statut = MaisonStatut::BROUILLON;
@@ -98,13 +99,13 @@ class MaisonController extends Controller
         // Téléversement polymorphique de la photo d'habitation (Spatie Media Library)
         if ($request->hasFile('photo')) {
             $maison->addMediaFromRequest('photo')
-                   ->toMediaCollection('photos_habitation');
+                ->toMediaCollection('photos_habitation');
         }
 
         // Téléversement du document de cadastre
         if ($request->hasFile('document_cadastre')) {
             $maison->addMediaFromRequest('document_cadastre')
-                   ->toMediaCollection('documents_cadastre');
+                ->toMediaCollection('documents_cadastre');
         }
 
         // Consignation automatique d'historique
@@ -113,9 +114,9 @@ class MaisonController extends Controller
             'details' => [
                 'message' => 'Création initiale de la fiche d\'habitation sur l\'interface bureau',
                 'adresse' => $maison->adresse,
-                'porte' => $maison->numero_porte
+                'porte' => $maison->numero_porte,
             ],
-            'user_identifier' => auth()->user()->email
+            'user_identifier' => auth()->user()->email,
         ]);
 
         return redirect()
@@ -164,7 +165,7 @@ class MaisonController extends Controller
             if ($maison->{$field} != $request->input($field)) {
                 $changes[$field] = [
                     'before' => $maison->{$field},
-                    'after' => $request->input($field)
+                    'after' => $request->input($field),
                 ];
             }
         }
@@ -182,14 +183,14 @@ class MaisonController extends Controller
             $maison->addMediaFromRequest('document_cadastre')->toMediaCollection('documents_cadastre');
         }
 
-        if (!empty($changes)) {
+        if (! empty($changes)) {
             $maison->historiques()->create([
                 'action' => 'modification',
                 'details' => [
                     'message' => 'Mise à jour des données d\'habitations',
-                    'changes' => $changes
+                    'changes' => $changes,
                 ],
-                'user_identifier' => auth()->user()->email
+                'user_identifier' => auth()->user()->email,
             ]);
         }
 
@@ -208,7 +209,7 @@ class MaisonController extends Controller
         $maison->historiques()->create([
             'action' => 'archivage',
             'details' => ['message' => 'Archivage de la fiche d\'habitation par l\'utilisateur'],
-            'user_identifier' => auth()->user()->email
+            'user_identifier' => auth()->user()->email,
         ]);
 
         $maison->delete();

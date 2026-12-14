@@ -18,7 +18,7 @@ class RecouvrementApiController extends Controller
         $query = Recouvrement::with(['taxeOperateur.taxe', 'taxeOperateur.operateur', 'agent.personne'])->latest('date_relance');
         $recouvrements = $query->paginate($request->input('per_page', 20));
 
-        return $this->buildResponse(true, "Liste des recouvrements.", $recouvrements);
+        return $this->buildResponse(true, 'Liste des recouvrements.', $recouvrements);
     }
 
     public function store(Request $request): JsonResponse
@@ -40,6 +40,6 @@ class RecouvrementApiController extends Controller
             'agent_id' => auth()->user()?->agent?->id,
         ]));
 
-        return $this->buildResponse(true, "Relance de recouvrement créée.", $recouvrement, 201);
+        return $this->buildResponse(true, 'Relance de recouvrement créée.', $recouvrement, 201);
     }
 }

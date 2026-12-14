@@ -28,7 +28,7 @@ class ExonerationApiController extends Controller
         $query = Exoneration::with(['taxeOperateur.taxe', 'taxeOperateur.operateur'])->latest('date_exoneration');
         $exonerations = $query->paginate($request->input('per_page', 20));
 
-        return $this->buildResponse(true, "Liste des exonérations.", $exonerations);
+        return $this->buildResponse(true, 'Liste des exonérations.', $exonerations);
     }
 
     public function store(Request $request): JsonResponse
@@ -61,6 +61,6 @@ class ExonerationApiController extends Controller
         $this->calculationService->updateTaxeOperateurStatus($taxeOp);
 
         // BE-024 : 201 était passé en 4e position ($errors) → HTTP 200 et errors=201.
-        return $this->buildResponse(true, "Exonération accordée avec succès.", $exoneration, statusCode: 201);
+        return $this->buildResponse(true, 'Exonération accordée avec succès.', $exoneration, statusCode: 201);
     }
 }

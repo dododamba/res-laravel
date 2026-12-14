@@ -2,13 +2,13 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\User;
-use App\Models\Role;
 use App\Models\Permission;
+use App\Models\Role;
+use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\DB;
 
 class UserController extends Controller
 {
@@ -25,13 +25,13 @@ class UserController extends Controller
             $search = $request->input('q');
             $query->where(function ($q) use ($search) {
                 $q->where('email', 'like', "%{$search}%")
-                  ->orWhere('firstname', 'like', "%{$search}%")
-                  ->orWhere('lastname', 'like', "%{$search}%");
+                    ->orWhere('firstname', 'like', "%{$search}%")
+                    ->orWhere('lastname', 'like', "%{$search}%");
             });
         }
 
         if ($request->filled('role')) {
-            $query->whereHas('roles', function($rq) use ($request) {
+            $query->whereHas('roles', function ($rq) use ($request) {
                 $rq->where('slug', $request->input('role'));
             });
         }
@@ -132,7 +132,7 @@ class UserController extends Controller
         Gate::authorize('can', 'USER_MANAGE');
 
         $request->validate([
-            'email' => 'required|email|max:180|unique:users,email,' . $user->id,
+            'email' => 'required|email|max:180|unique:users,email,'.$user->id,
             'firstname' => 'nullable|string|max:255',
             'lastname' => 'nullable|string|max:255',
             'telephone' => 'nullable|string|max:50',
@@ -148,9 +148,9 @@ class UserController extends Controller
         Gate::authorize('admin.assign-roles', [$request->input('roles', []), $user]);
 
         DB::transaction(function () use ($request, $user) {
-            
+
             $user->fill($request->only('email', 'firstname', 'lastname', 'telephone', 'status', 'is_active'));
-            
+
             // Si le mot de passe est renseigné, le modifier
             if ($request->filled('password')) {
                 $user->password = Hash::make($request->input('password'));
@@ -174,7 +174,7 @@ class UserController extends Controller
 
         return redirect()
             ->route('user.show', $user)
-            ->with('success', "Le compte utilisateur a été mis à jour de manière cohérente.");
+            ->with('success', 'Le compte utilisateur a été mis à jour de manière cohérente.');
     }
 
     /**
@@ -196,7 +196,7 @@ class UserController extends Controller
         Gate::authorize('admin.manage-permissions', [$user, $overrides]);
 
         DB::transaction(function () use ($user, $overrides) {
-            
+
             // Vider les surcharges existantes de l'utilisateur
             $user->permissions()->detach();
 

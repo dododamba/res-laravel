@@ -3,9 +3,8 @@
 namespace App\Services;
 
 use App\Models\Agent;
-use App\Models\User;
 use App\Models\Role;
-use App\Enums\AgentStatut;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -97,7 +96,7 @@ class AgentAccountService
         }
 
         return DB::transaction(function () use ($agent, $personne, $plainPassword) {
-            
+
             // 1. Instanciation du compte utilisateur
             $user = User::create([
                 'email' => $personne->email,

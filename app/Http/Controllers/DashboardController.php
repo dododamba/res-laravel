@@ -2,17 +2,16 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Recensement;
-use App\Models\Maison;
-use App\Models\Operateur;
-use App\Models\Agent;
 use App\Models\Affectation;
+use App\Models\Agent;
 use App\Models\AuditLog;
 use App\Models\Campagne;
-use App\Models\TaxeOperateur;
+use App\Models\Maison;
+use App\Models\Operateur;
 use App\Models\Parameters\Quartier;
+use App\Models\Recensement;
+use App\Models\TaxeOperateur;
 use App\Services\AgentScopeService;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 
@@ -31,7 +30,7 @@ class DashboardController extends Controller
         // BE-010 : les requêtes ci-dessous sont filtrées par le périmètre de l'utilisateur
         // (UserRecordFilterScope) : la clé de cache doit donc dépendre de ce périmètre.
         $stats = Cache::remember($this->statsCacheKey(), 900, function () {
-            
+
             // 1. Agrégations de données démographiques complexes déportées côté SQL
             $menagesAgreges = Recensement::query()
                 ->selectRaw('
@@ -53,8 +52,8 @@ class DashboardController extends Controller
             // 3. Répartition démographique par genres
             $hommeRatio = 0;
             $femmeRatio = 0;
-            $totalPop = (int)($menagesAgreges->total_population ?? 0);
-            
+            $totalPop = (int) ($menagesAgreges->total_population ?? 0);
+
             if ($totalPop > 0) {
                 $hommeRatio = round((($menagesAgreges->total_hommes ?? 0) / $totalPop) * 100, 1);
                 $femmeRatio = round((($menagesAgreges->total_femmes ?? 0) / $totalPop) * 100, 1);
@@ -91,9 +90,9 @@ class DashboardController extends Controller
 
         // 5. Statistiques financières de fiscalité municipale
         $anneeCourante = date('Y');
-        $montantAttendu = (float) \App\Models\TaxeOperateur::where('annee_fiscale', $anneeCourante)->sum('montant_attendu');
-        $montantEncaisse = (float) \App\Models\TaxeOperateur::where('annee_fiscale', $anneeCourante)->sum('montant_paye');
-        $montantRestant = (float) \App\Models\TaxeOperateur::where('annee_fiscale', $anneeCourante)->sum('reste_a_payer');
+        $montantAttendu = (float) TaxeOperateur::where('annee_fiscale', $anneeCourante)->sum('montant_attendu');
+        $montantEncaisse = (float) TaxeOperateur::where('annee_fiscale', $anneeCourante)->sum('montant_paye');
+        $montantRestant = (float) TaxeOperateur::where('annee_fiscale', $anneeCourante)->sum('reste_a_payer');
         $tauxRecouvrement = $montantAttendu > 0 ? round(($montantEncaisse / $montantAttendu) * 100, 1) : 0.0;
 
         $fiscalStats = [

@@ -3,19 +3,19 @@
 namespace App\Http\Controllers\Api\v1;
 
 use App\Http\Controllers\Controller;
-use App\Models\Recensement;
+use App\Http\Resources\ApiError;
 use App\Models\Maison;
 use App\Models\Operateur;
-use App\Models\PaiementTaxe;
-use App\Models\Affectation;
 use App\Models\Parameters\Quartier;
+use App\Models\Recensement;
 use App\Services\AgentScopeService;
-use App\Http\Resources\ApiError;
+use App\Services\StatisticsService;
 use App\Traits\ApiResponse;
-use Illuminate\Http\Request;
-use Illuminate\Http\JsonResponse;
 use Carbon\Carbon;
-use DB;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class MobileDashboardController extends Controller
 {
@@ -25,9 +25,10 @@ class MobileDashboardController extends Controller
     use ApiResponse;
 
     protected AgentScopeService $scopeService;
-    protected \App\Services\StatisticsService $statsService;
 
-    public function __construct(AgentScopeService $scopeService, \App\Services\StatisticsService $statsService)
+    protected StatisticsService $statsService;
+
+    public function __construct(AgentScopeService $scopeService, StatisticsService $statsService)
     {
         $this->scopeService = $scopeService;
         $this->statsService = $statsService;
@@ -62,7 +63,7 @@ class MobileDashboardController extends Controller
         $this->scopeService->applyScope($recensementsQuery, Recensement::class, $user);
         foreach ($recensementsQuery->get() as $r) {
             $activities[] = [
-                'id' => 'recensement_' . $r->id,
+                'id' => 'recensement_'.$r->id,
                 'title' => 'Enquête Ménage',
                 'description' => "Recensement de la famille de Chef {$r->chef_prenom} {$r->chef_nom}",
                 'timestamp' => $r->created_at ? $r->created_at->format('Y-m-d H:i:s') : now()->toDateTimeString(),
@@ -76,7 +77,7 @@ class MobileDashboardController extends Controller
         $this->scopeService->applyScope($maisonsQuery, Maison::class, $user);
         foreach ($maisonsQuery->get() as $m) {
             $activities[] = [
-                'id' => 'maison_' . $m->id,
+                'id' => 'maison_'.$m->id,
                 'title' => 'Enquête Habitation',
                 'description' => "Saisie de l'Habitation n°{$m->numero_porte} ({$m->adresse})",
                 'timestamp' => $m->created_at ? $m->created_at->format('Y-m-d H:i:s') : now()->toDateTimeString(),
@@ -90,9 +91,9 @@ class MobileDashboardController extends Controller
         $this->scopeService->applyScope($operateursQueryList, Operateur::class, $user);
         foreach ($operateursQueryList->get() as $o) {
             $activities[] = [
-                'id' => 'operateur_' . $o->id,
+                'id' => 'operateur_'.$o->id,
                 'title' => 'Opérateur Économique',
-                'description' => "Enregistrement du commerce " . ($o->nom_commercial ?: $o->nom_entreprise ?: 'Inconnu'),
+                'description' => 'Enregistrement du commerce '.($o->nom_commercial ?: $o->nom_entreprise ?: 'Inconnu'),
                 'timestamp' => $o->created_at ? $o->created_at->format('Y-m-d H:i:s') : now()->toDateTimeString(),
                 'type' => 'operateur',
                 'status' => 'success',
@@ -108,14 +109,14 @@ class MobileDashboardController extends Controller
 
         return $this->buildResponse(
             success: true,
-            message: "Indicateurs de pilotage récupérés avec succès.",
+            message: 'Indicateurs de pilotage récupérés avec succès.',
             data: [
                 'stats' => [
                     'menages' => $menagesCount,
                     'habitats' => $habitatsCount,
                     'fiscal' => $operateursCount,
                 ],
-                'recentActivity' => $recentActivity
+                'recentActivity' => $recentActivity,
             ]
         );
     }
@@ -128,10 +129,10 @@ class MobileDashboardController extends Controller
         $user = auth()->user();
         $agent = $this->scopeService->getCurrentAgent($user);
 
-        if (!$agent) {
+        if (! $agent) {
             return $this->buildResponse(
                 success: true,
-                message: "Aucune affectation trouvée.",
+                message: 'Aucune affectation trouvée.',
                 data: []
             );
         }
@@ -187,7 +188,7 @@ class MobileDashboardController extends Controller
 
         return $this->buildResponse(
             success: true,
-            message: "Affectations récupérées avec succès.",
+            message: 'Affectations récupérées avec succès.',
             data: $mapped
         );
     }
@@ -202,7 +203,7 @@ class MobileDashboardController extends Controller
 
         return $this->buildResponse(
             success: true,
-            message: "Statistiques globales récupérées avec succès.",
+            message: 'Statistiques globales récupérées avec succès.',
             data: $stats
         );
     }
@@ -217,8 +218,8 @@ class MobileDashboardController extends Controller
         $requestedQuartierId = $request->input('quartier_id');
 
         try {
-            $data = $this->statsService->getQuartierStats($user, $requestedQuartierId ? (string)$requestedQuartierId : null);
-        } catch (\Illuminate\Auth\Access\AuthorizationException $e) {
+            $data = $this->statsService->getQuartierStats($user, $requestedQuartierId ? (string) $requestedQuartierId : null);
+        } catch (AuthorizationException $e) {
             // BE-007 : message fixe (plus de getMessage()), enveloppe d'erreur unique.
             return ApiError::make($request, 403, self::OUT_OF_SCOPE_MESSAGE, [], 'forbidden');
         }
@@ -226,7 +227,7 @@ class MobileDashboardController extends Controller
         // Structural adaptation to preserve backward compatibility for byQuartier & scope payload
         $data['scope'] = [
             'type' => $this->scopeService->isAdmin($user) ? 'global' : 'quartier',
-            'quartiers' => array_map(fn($item) => ['id' => $item['id'], 'nom' => $item['nom']], $data['items']),
+            'quartiers' => array_map(fn ($item) => ['id' => $item['id'], 'nom' => $item['nom']], $data['items']),
         ];
 
         $data['byQuartier'] = array_map(function ($item) {
@@ -241,7 +242,7 @@ class MobileDashboardController extends Controller
 
         return $this->buildResponse(
             success: true,
-            message: "Statistiques par quartier récupérées avec succès.",
+            message: 'Statistiques par quartier récupérées avec succès.',
             data: $data
         );
     }
@@ -253,10 +254,10 @@ class MobileDashboardController extends Controller
     public function getCarreStatistics(Request $request, $quartier = null): JsonResponse
     {
         $user = auth()->user();
-        
-        if ($quartier instanceof \App\Models\Parameters\Quartier) {
+
+        if ($quartier instanceof Quartier) {
             $qId = (string) $quartier->id;
-        } elseif (!empty($quartier)) {
+        } elseif (! empty($quartier)) {
             $qId = (string) $quartier;
         } else {
             $qId = $request->input('quartier_id') ? (string) $request->input('quartier_id') : null;
@@ -264,26 +265,26 @@ class MobileDashboardController extends Controller
 
         $cId = $request->input('carre_id') ? (string) $request->input('carre_id') : null;
 
-        if (!$qId) {
+        if (! $qId) {
             return $this->buildResponse(
                 success: false,
-                message: "Le paramètre quartier_id est obligatoire pour consulter les carrés.",
+                message: 'Le paramètre quartier_id est obligatoire pour consulter les carrés.',
                 statusCode: 422
             );
         }
 
         try {
             $data = $this->statsService->getCarreStats($qId, $user, $cId);
-        } catch (\Illuminate\Auth\Access\AuthorizationException $e) {
+        } catch (AuthorizationException $e) {
             // BE-007 : message fixe (plus de getMessage()), enveloppe d'erreur unique.
             return ApiError::make($request, 403, self::OUT_OF_SCOPE_MESSAGE, [], 'forbidden');
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+        } catch (ModelNotFoundException $e) {
             return ApiError::make($request, 404, 'Quartier introuvable.', [], 'not_found');
         }
 
         return $this->buildResponse(
             success: true,
-            message: "Statistiques des carrés récupérées avec succès.",
+            message: 'Statistiques des carrés récupérées avec succès.',
             data: $data
         );
     }

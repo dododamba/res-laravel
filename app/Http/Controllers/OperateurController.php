@@ -2,18 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\EntrepriseTaille;
+use App\Enums\OperateurStatut;
+use App\Models\Campagne;
 use App\Models\Operateur;
-use App\Models\Parameters\Quartier;
 use App\Models\Parameters\Carre;
 use App\Models\Parameters\CategorieOperateur;
-use App\Models\Campagne;
-use App\Enums\OperateurStatut;
-use App\Enums\EntrepriseTaille;
+use App\Models\Parameters\Quartier;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Str;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class OperateurController extends Controller
 {
@@ -68,9 +67,9 @@ class OperateurController extends Controller
             $search = $request->input('q');
             $query->where(function ($q) use ($search) {
                 $q->where('nom_commercial', 'like', "%{$search}%")
-                  ->orWhere('nom_entreprise', 'like', "%{$search}%")
-                  ->orWhere('promoteur_nom', 'like', "%{$search}%")
-                  ->orWhere('rccm', 'like', "%{$search}%");
+                    ->orWhere('nom_entreprise', 'like', "%{$search}%")
+                    ->orWhere('promoteur_nom', 'like', "%{$search}%")
+                    ->orWhere('rccm', 'like', "%{$search}%");
             });
         }
 
@@ -109,11 +108,11 @@ class OperateurController extends Controller
         $data = $request->validate($this->rules());
 
         // Validation croisée des effectifs (Règles métiers Symfony d'origine)
-        $total = (int)$request->input('effectif_total');
-        $hommes = (int)$request->input('effectif_hommes');
-        $femmes = (int)$request->input('effectif_femmes');
-        $permanents = (int)$request->input('effectif_permanents');
-        $temporaires = (int)$request->input('effectif_temporaires');
+        $total = (int) $request->input('effectif_total');
+        $hommes = (int) $request->input('effectif_hommes');
+        $femmes = (int) $request->input('effectif_femmes');
+        $permanents = (int) $request->input('effectif_permanents');
+        $temporaires = (int) $request->input('effectif_temporaires');
 
         if ($total !== ($hommes + $femmes)) {
             return back()->withInput()->withErrors(['effectif_total' => 'L\'effectif total doit être exactement égal à la somme hommes + femmes.']);
@@ -123,16 +122,16 @@ class OperateurController extends Controller
         }
 
         $operateur = DB::transaction(function () use ($request, $data) {
-            $op = new Operateur();
+            $op = new Operateur;
             // BE-014 : uniquement les champs validés ; les fichiers ne sont pas des colonnes.
             $op->fill(Arr::except($data, self::FILE_FIELDS));
             // BE-014 : id et uuid sont NOT NULL et le modèle ne les génère pas (création web en échec).
             $op->id = (string) Str::uuid();
             $op->uuid = $op->id;
             $op->statut = OperateurStatut::BROUILLON;
-            
+
             // Assignation automatique de la taille de l'entreprise d'après ses effectifs
-            $total = (int)$request->input('effectif_total');
+            $total = (int) $request->input('effectif_total');
             if ($total < 10) {
                 $op->taille = EntrepriseTaille::MICRO;
             } elseif ($total < 50) {
@@ -152,13 +151,13 @@ class OperateurController extends Controller
             // Gestion de la photo commerciale
             if ($request->hasFile('photo_commerce')) {
                 $op->addMediaFromRequest('photo_commerce')
-                   ->toMediaCollection('photos_commerce');
+                    ->toMediaCollection('photos_commerce');
             }
 
             // Gestion du justificatif RCCM/Patente
             if ($request->hasFile('document_commerciaux')) {
                 $op->addMediaFromRequest('document_commerciaux')
-                   ->toMediaCollection('documents_commerciaux');
+                    ->toMediaCollection('documents_commerciaux');
             }
 
             // Enregistrement dans la timeline
@@ -167,9 +166,9 @@ class OperateurController extends Controller
                 'details' => [
                     'message' => 'Création initiale de la fiche de l\'opérateur économique sur l\'interface bureau',
                     'raison_sociale' => $op->nom_commercial,
-                    'promoteur' => "{$op->promoteur_prenom} {$op->promoteur_nom}"
+                    'promoteur' => "{$op->promoteur_prenom} {$op->promoteur_nom}",
                 ],
-                'user_identifier' => auth()->user()->email
+                'user_identifier' => auth()->user()->email,
             ]);
 
             return $op;
@@ -210,11 +209,11 @@ class OperateurController extends Controller
     {
         $data = $request->validate($this->rules($operateur));
 
-        $total = (int)$request->input('effectif_total');
-        $hommes = (int)$request->input('effectif_hommes');
-        $femmes = (int)$request->input('effectif_femmes');
-        $permanents = (int)$request->input('effectif_permanents');
-        $temporaires = (int)$request->input('effectif_temporaires');
+        $total = (int) $request->input('effectif_total');
+        $hommes = (int) $request->input('effectif_hommes');
+        $femmes = (int) $request->input('effectif_femmes');
+        $permanents = (int) $request->input('effectif_permanents');
+        $temporaires = (int) $request->input('effectif_temporaires');
 
         if ($total !== ($hommes + $femmes)) {
             return back()->withInput()->withErrors(['effectif_total' => 'L\'effectif total doit être exactement égal à la somme hommes + femmes.']);
@@ -230,7 +229,7 @@ class OperateurController extends Controller
                 if ($operateur->{$field} != $value) {
                     $changes[$field] = [
                         'before' => $operateur->{$field},
-                        'after' => $value
+                        'after' => $value,
                     ];
                 }
             }
@@ -261,14 +260,14 @@ class OperateurController extends Controller
                 $operateur->addMediaFromRequest('document_commerciaux')->toMediaCollection('documents_commerciaux');
             }
 
-            if (!empty($changes)) {
+            if (! empty($changes)) {
                 $operateur->historiques()->create([
                     'action' => 'modification',
                     'details' => [
                         'message' => 'Mise à jour des informations administratives et d\'effectifs',
-                        'changes' => $changes
+                        'changes' => $changes,
                     ],
-                    'user_identifier' => auth()->user()->email
+                    'user_identifier' => auth()->user()->email,
                 ]);
             }
         });
@@ -286,7 +285,7 @@ class OperateurController extends Controller
         $operateur->historiques()->create([
             'action' => 'archivage',
             'details' => ['message' => 'Archivage de la fiche de l\'opérateur par l\'administration'],
-            'user_identifier' => auth()->user()->email
+            'user_identifier' => auth()->user()->email,
         ]);
 
         $operateur->delete();

@@ -3,19 +3,20 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
-use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
-use Laravel\Sanctum\PersonalAccessToken;
 use Laravel\Sanctum\HasApiTokens;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class User extends Authenticatable
 {
     use HasApiTokens, HasFactory, Notifiable, SoftDeletes;
 
     protected $keyType = 'string';
+
     public $incrementing = false;
 
     /**
@@ -71,7 +72,7 @@ class User extends Authenticatable
                 $user->id = $user->uuid;
             }
             if (empty($user->slug)) {
-                $user->slug = 'uuid-' . Str::random(10);
+                $user->slug = 'uuid-'.Str::random(10);
             }
         });
 
@@ -108,8 +109,8 @@ class User extends Authenticatable
     public function permissions()
     {
         return $this->belongsToMany(Permission::class, 'user_permissions', 'user_id', 'permission_id')
-                    ->withPivot('is_granted')
-                    ->withTimestamps();
+            ->withPivot('is_granted')
+            ->withTimestamps();
     }
 
     /**
@@ -131,15 +132,16 @@ class User extends Authenticatable
                     return true;
                 }
             }
+
             return false;
         }
 
         return $this->roles()->where(function ($q) use ($roles) {
             $slugified = Str::slug($roles);
             $q->where('slug', $roles)
-              ->orWhere('name', $roles)
-              ->orWhere('slug', $slugified)
-              ->orWhere('name', 'like', "%{$roles}%");
+                ->orWhere('name', $roles)
+                ->orWhere('slug', $slugified)
+                ->orWhere('name', 'like', "%{$roles}%");
         })->exists();
     }
 }

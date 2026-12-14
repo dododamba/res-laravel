@@ -41,7 +41,7 @@ class FiscalDashboardApiController extends Controller
 
         return $this->buildResponse(
             success: true,
-            message: "Statistiques fiscales récupérées avec succès.",
+            message: 'Statistiques fiscales récupérées avec succès.',
             data: [
                 'annee' => (int) $annee,
                 'montant_attendu' => $montantAttendu,

@@ -2,24 +2,31 @@
 
 namespace App\Http\Controllers\Api\v1;
 
-use App\Http\Controllers\Controller;
-use App\Http\Requests\SaveRecensementRequest;
-use App\Models\Recensement;
-use App\Models\Maison;
-use App\Models\Operateur;
-use App\Models\Parameters\Carre;
-use App\Services\TaxAssignmentService;
-use App\Enums\RecensementStatut;
 use App\Enums\MaisonStatut;
 use App\Enums\OperateurStatut;
-use App\Traits\ApiResponse;
-use Illuminate\Http\Request;
-use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
+use App\Enums\RecensementStatut;
 use App\Exceptions\DuplicateRecordException;
-
+use App\Http\Controllers\Controller;
+use App\Http\Requests\SaveRecensementRequest;
+use App\Models\Maison;
+use App\Models\Operateur;
+use App\Models\Parameters\Assainissement;
+use App\Models\Parameters\Carre;
+use App\Models\Parameters\CategorieActivite;
+use App\Models\Parameters\GestionDechet;
+use App\Models\Parameters\SourceEau;
+use App\Models\Parameters\SourceEnergie;
+use App\Models\Parameters\TypeBatiment;
+use App\Models\Parameters\TypePropriete;
+use App\Models\Recensement;
 use App\Services\AgentScopeService;
+use App\Services\TaxAssignmentService;
+use App\Traits\ApiResponse;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 class SurveyApiController extends Controller
 {
@@ -38,7 +45,7 @@ class SurveyApiController extends Controller
         $validated = $request->validated();
 
         $quartierId = $validated['quartier_id'] ?? $validated['quartierId'] ?? null;
-        if ($quartierId && !$this->scopeService->canAccessQuartier($quartierId)) {
+        if ($quartierId && ! $this->scopeService->canAccessQuartier($quartierId)) {
             return $this->buildResponse(
                 success: false,
                 message: "Accès refusé : Vous n'êtes pas autorisé à enregistrer des données pour ce quartier.",
@@ -47,17 +54,17 @@ class SurveyApiController extends Controller
         }
 
         $rec = DB::transaction(function () use ($validated) {
-            $recensement = new Recensement();
+            $recensement = new Recensement;
             $recensement->fill($validated);
-            
+
             // UUID par défaut de secours
             if (empty($recensement->uuid)) {
                 $recensement->uuid = (string) Str::uuid();
                 $recensement->id = $recensement->uuid;
             }
-            
+
             if (empty($recensement->nom_recensement)) {
-                $recensement->nom_recensement = 'SOC-MOB-' . uniqid();
+                $recensement->nom_recensement = 'SOC-MOB-'.uniqid();
             }
 
             $recensement->statut = RecensementStatut::SOUMIS;
@@ -71,7 +78,7 @@ class SurveyApiController extends Controller
                     ->where('adresse', $adr)
                     ->exists();
                 if ($exists) {
-                    throw new DuplicateRecordException("Un ménage avec le même numéro de téléphone et la même adresse existe déjà.");
+                    throw new DuplicateRecordException('Un ménage avec le même numéro de téléphone et la même adresse existe déjà.');
                 }
             }
 
@@ -88,9 +95,9 @@ class SurveyApiController extends Controller
                 'details' => [
                     'message' => 'Soumission de la fiche de recensement du ménage via l\'API mobile',
                     'chef_de_menage' => "{$recensement->chef_prenom} {$recensement->chef_nom}",
-                    'matricule_enqueteur' => $recensement->enqueteur?->matricule
+                    'matricule_enqueteur' => $recensement->enqueteur?->matricule,
                 ],
-                'user_identifier' => auth()->user()?->email ?? 'api-system'
+                'user_identifier' => auth()->user()?->email ?? 'api-system',
             ]);
 
             return $recensement;
@@ -98,11 +105,11 @@ class SurveyApiController extends Controller
 
         return $this->buildResponse(
             success: true,
-            message: "Ménage créé avec succès.",
+            message: 'Ménage créé avec succès.',
             data: [
                 'id' => $rec->id,
                 'uuid' => $rec->uuid,
-                'statut' => $rec->statut->value
+                'statut' => $rec->statut->value,
             ],
             statusCode: 201
         );
@@ -151,15 +158,17 @@ class SurveyApiController extends Controller
             }
 
             $decoded = base64_decode($dataStr);
-            if ($decoded === false) return;
+            if ($decoded === false) {
+                return;
+            }
 
-            $tempPath = sys_get_temp_dir() . '/' . Str::uuid() . '.' . $ext;
+            $tempPath = sys_get_temp_dir().'/'.Str::uuid().'.'.$ext;
             file_put_contents($tempPath, $decoded);
 
             $collection = ($docType === 'foncier' || $docType === 'cadastre') ? 'documents_cadastre' : 'photos_habitation';
             $maison->addMedia($tempPath)->toMediaCollection($collection);
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning("Erreur lors de l'attachement du média base64: " . $e->getMessage());
+            Log::warning("Erreur lors de l'attachement du média base64: ".$e->getMessage());
         }
     }
 
@@ -170,21 +179,21 @@ class SurveyApiController extends Controller
     {
         $data = $request->json()->all();
         if (empty($data)) {
-            return $this->buildResponse(false, "Données JSON invalides.", [], ['payload' => 'JSON requis'], 400);
+            return $this->buildResponse(false, 'Données JSON invalides.', [], ['payload' => 'JSON requis'], 400);
         }
 
-        $maison = new Maison();
+        $maison = new Maison;
         $maison->id = $data['uuid'] ?? $data['id'] ?? (string) Str::uuid();
         $maison->numero_porte = $data['numeroPorte'] ?? $data['numero_porte'] ?? null;
         $maison->adresse = $data['adresse'] ?? '';
-        $maison->nombre_hommes = (int)($data['nombreHommes'] ?? $data['nombre_hommes'] ?? 0);
-        $maison->nombre_femmes = (int)($data['nombreFemmes'] ?? $data['nombre_femmes'] ?? 0);
-        $maison->nombre_enfants = (int)($data['nombreEnfants'] ?? $data['nombre_enfants'] ?? 0);
+        $maison->nombre_hommes = (int) ($data['nombreHommes'] ?? $data['nombre_hommes'] ?? 0);
+        $maison->nombre_femmes = (int) ($data['nombreFemmes'] ?? $data['nombre_femmes'] ?? 0);
+        $maison->nombre_enfants = (int) ($data['nombreEnfants'] ?? $data['nombre_enfants'] ?? 0);
 
         // Caractéristiques étendues du bâtiment
-        $maison->annee_construction = isset($data['anneeConstruction']) || isset($data['annee_construction']) ? (int)($data['anneeConstruction'] ?? $data['annee_construction']) : null;
-        $maison->nombre_pieces = isset($data['nombrePieces']) || isset($data['nombre_pieces']) ? (int)($data['nombrePieces'] ?? $data['nombre_pieces']) : null;
-        $maison->nombre_etages = isset($data['nombreEtages']) || isset($data['nombre_etages']) ? (int)($data['nombreEtages'] ?? $data['nombre_etages']) : null;
+        $maison->annee_construction = isset($data['anneeConstruction']) || isset($data['annee_construction']) ? (int) ($data['anneeConstruction'] ?? $data['annee_construction']) : null;
+        $maison->nombre_pieces = isset($data['nombrePieces']) || isset($data['nombre_pieces']) ? (int) ($data['nombrePieces'] ?? $data['nombre_pieces']) : null;
+        $maison->nombre_etages = isset($data['nombreEtages']) || isset($data['nombre_etages']) ? (int) ($data['nombreEtages'] ?? $data['nombre_etages']) : null;
         $maison->occupation = $data['occupation'] ?? null;
         $maison->materiau_murs = $data['materiauMurs'] ?? $data['materiau_murs'] ?? null;
         $maison->materiau_toiture = $data['materiauToiture'] ?? $data['materiau_toiture'] ?? null;
@@ -207,19 +216,19 @@ class SurveyApiController extends Controller
         $maison->reference_cadastrale = $data['referenceCadastrale'] ?? $data['reference_cadastrale'] ?? null;
 
         // Résolution des paramètres en UUIDs valides
-        $maison->usage_principal_id = $this->resolveParamId($data['usage_principal_id'] ?? $data['usagePrincipalId'] ?? $data['usage_principal'] ?? $data['usage'] ?? null, \App\Models\Parameters\CategorieActivite::class);
-        $maison->type_construction_id = $this->resolveParamId($data['type_construction_id'] ?? $data['typeConstructionId'] ?? $data['type_construction'] ?? $data['typeHabitation'] ?? null, \App\Models\Parameters\TypeBatiment::class);
-        $maison->statut_foncier_id = $this->resolveParamId($data['statut_foncier_id'] ?? $data['statutFoncierId'] ?? $data['statut_foncier'] ?? $data['statutFoncier'] ?? null, \App\Models\Parameters\TypePropriete::class);
-        $maison->source_eau_id = $this->resolveParamId($data['source_eau_id'] ?? $data['sourceEauId'] ?? $data['source_eau'] ?? $data['accesEau'] ?? null, \App\Models\Parameters\SourceEau::class);
-        $maison->source_energie_id = $this->resolveParamId($data['source_energie_id'] ?? $data['sourceEnergieId'] ?? $data['source_energie'] ?? $data['accesElectricite'] ?? null, \App\Models\Parameters\SourceEnergie::class);
-        $maison->assainissement_id = $this->resolveParamId($data['assainissement_id'] ?? $data['assainissementId'] ?? $data['assainissement'] ?? $data['accesAssainissement'] ?? null, \App\Models\Parameters\Assainissement::class);
-        $maison->gestion_dechet_id = $this->resolveParamId($data['gestion_dechet_id'] ?? $data['gestionDechetId'] ?? $data['gestion_dechet'] ?? $data['gestionDechets'] ?? null, \App\Models\Parameters\GestionDechet::class);
+        $maison->usage_principal_id = $this->resolveParamId($data['usage_principal_id'] ?? $data['usagePrincipalId'] ?? $data['usage_principal'] ?? $data['usage'] ?? null, CategorieActivite::class);
+        $maison->type_construction_id = $this->resolveParamId($data['type_construction_id'] ?? $data['typeConstructionId'] ?? $data['type_construction'] ?? $data['typeHabitation'] ?? null, TypeBatiment::class);
+        $maison->statut_foncier_id = $this->resolveParamId($data['statut_foncier_id'] ?? $data['statutFoncierId'] ?? $data['statut_foncier'] ?? $data['statutFoncier'] ?? null, TypePropriete::class);
+        $maison->source_eau_id = $this->resolveParamId($data['source_eau_id'] ?? $data['sourceEauId'] ?? $data['source_eau'] ?? $data['accesEau'] ?? null, SourceEau::class);
+        $maison->source_energie_id = $this->resolveParamId($data['source_energie_id'] ?? $data['sourceEnergieId'] ?? $data['source_energie'] ?? $data['accesElectricite'] ?? null, SourceEnergie::class);
+        $maison->assainissement_id = $this->resolveParamId($data['assainissement_id'] ?? $data['assainissementId'] ?? $data['assainissement'] ?? $data['accesAssainissement'] ?? null, Assainissement::class);
+        $maison->gestion_dechet_id = $this->resolveParamId($data['gestion_dechet_id'] ?? $data['gestionDechetId'] ?? $data['gestion_dechet'] ?? $data['gestionDechets'] ?? null, GestionDechet::class);
 
         if (isset($data['carre_id']) || isset($data['carreId'])) {
             $maison->carre_id = $data['carre_id'] ?? $data['carreId'];
         }
 
-        if ($maison->carre_id && !$this->scopeService->canAccessCarre($maison->carre_id)) {
+        if ($maison->carre_id && ! $this->scopeService->canAccessCarre($maison->carre_id)) {
             return $this->buildResponse(
                 success: false,
                 message: "Accès refusé : Vous n'êtes pas autorisé à enregistrer une habitation dans ce carré.",
@@ -241,7 +250,7 @@ class SurveyApiController extends Controller
                 ->where('carre_id', $carreId)
                 ->exists();
             if ($exists) {
-                throw new DuplicateRecordException("Une habitation avec la même adresse, le même numéro de porte et dans le même carré existe déjà.");
+                throw new DuplicateRecordException('Une habitation avec la même adresse, le même numéro de porte et dans le même carré existe déjà.');
             }
         }
 
@@ -259,7 +268,7 @@ class SurveyApiController extends Controller
 
         return $this->buildResponse(
             success: true,
-            message: "Habitat créé avec succès.",
+            message: 'Habitat créé avec succès.',
             data: ['id' => $maison->id],
             statusCode: 201
         );
@@ -272,13 +281,13 @@ class SurveyApiController extends Controller
     {
         $data = $request->json()->all();
         if (empty($data)) {
-            return $this->buildResponse(false, "Données JSON invalides.", [], ['payload' => 'JSON requis'], 400);
+            return $this->buildResponse(false, 'Données JSON invalides.', [], ['payload' => 'JSON requis'], 400);
         }
 
-        $op = new Operateur();
+        $op = new Operateur;
         $op->id = $data['uuid'] ?? (string) Str::uuid();
         $op->uuid = $op->id;
-        $op->nom_entreprise = $data['nomEntreprise'] ?? $data['nom_entreprise'] ?? 'ENT-MOB-' . uniqid();
+        $op->nom_entreprise = $data['nomEntreprise'] ?? $data['nom_entreprise'] ?? 'ENT-MOB-'.uniqid();
         $op->nom_commercial = $data['nomCommercial'] ?? $data['nom_commercial'] ?? $op->nom_entreprise;
         $op->rccm = $data['rccm'] ?? null;
         $op->nif = $data['nif'] ?? null;
@@ -294,14 +303,14 @@ class SurveyApiController extends Controller
         $op->carre_id = $data['carre_id'] ?? $data['carreId'] ?? null;
         $op->quartier_id = $data['quartier_id'] ?? $data['quartierId'] ?? null;
         if (empty($op->carre_id)) {
-            $defaultCarre = \App\Models\Parameters\Carre::first();
+            $defaultCarre = Carre::first();
             if ($defaultCarre) {
                 $op->carre_id = $defaultCarre->id;
                 $op->quartier_id = $defaultCarre->quartier_id;
             }
         }
 
-        if ($op->quartier_id && !$this->scopeService->canAccessQuartier($op->quartier_id)) {
+        if ($op->quartier_id && ! $this->scopeService->canAccessQuartier($op->quartier_id)) {
             return $this->buildResponse(
                 success: false,
                 message: "Accès refusé : Vous n'êtes pas autorisé à enregistrer un opérateur dans ce quartier.",
@@ -316,19 +325,19 @@ class SurveyApiController extends Controller
         if ($rccm) {
             $exists = Operateur::where('rccm', $rccm)->exists();
             if ($exists) {
-                throw new DuplicateRecordException("Ce numéro RCCM est déjà enregistré pour un autre opérateur économique.");
+                throw new DuplicateRecordException('Ce numéro RCCM est déjà enregistré pour un autre opérateur économique.');
             }
         }
         if ($nif) {
             $exists = Operateur::where('nif', $nif)->exists();
             if ($exists) {
-                throw new DuplicateRecordException("Ce numéro NIF est déjà enregistré pour un autre opérateur économique.");
+                throw new DuplicateRecordException('Ce numéro NIF est déjà enregistré pour un autre opérateur économique.');
             }
         }
         if ($nom) {
             $exists = Operateur::where('nom_commercial', $nom)->exists();
             if ($exists) {
-                throw new DuplicateRecordException("Cet opérateur économique a déjà été recensé.");
+                throw new DuplicateRecordException('Cet opérateur économique a déjà été recensé.');
             }
         }
 
@@ -344,7 +353,7 @@ class SurveyApiController extends Controller
 
         return $this->buildResponse(
             success: true,
-            message: "Opérateur économique créé avec succès.",
+            message: 'Opérateur économique créé avec succès.',
             data: ['id' => $op->id, 'uuid' => $op->uuid],
             statusCode: 201
         );

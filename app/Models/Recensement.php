@@ -6,12 +6,14 @@ use App\Enums\RecensementStatut;
 use App\Models\Traits\HasUserFilter;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Str;
 
 class Recensement extends Model
 {
-    use SoftDeletes, HasUserFilter; // Protection automatique d'accès enquêteur
+    use HasUserFilter, SoftDeletes; // Protection automatique d'accès enquêteur
 
     protected $keyType = 'string';
+
     public $incrementing = false;
 
     /**
@@ -28,7 +30,7 @@ class Recensement extends Model
     {
         $snakeAttributes = [];
         foreach ($attributes as $key => $value) {
-            $snakeAttributes[\Illuminate\Support\Str::snake($key)] = $value;
+            $snakeAttributes[Str::snake($key)] = $value;
         }
 
         // Exclure les relations pivots et relations d'uploads avant de remplir les colonnes

@@ -2,15 +2,16 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Agent;
-use App\Models\Personne;
-use App\Models\Parameters\Fonction;
-use App\Models\User;
 use App\Enums\AgentStatut;
+use App\Models\Agent;
+use App\Models\Parameters\Fonction;
+use App\Models\Personne;
+use App\Models\User;
 use App\Services\AgentAccountService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 
 class AgentController extends Controller
 {
@@ -29,11 +30,11 @@ class AgentController extends Controller
             $search = $request->input('q');
             $query->where(function ($q) use ($search) {
                 $q->where('matricule', 'like', "%{$search}%")
-                  ->orWhereHas('personne', function ($pq) use ($search) {
-                      $pq->where('nom', 'like', "%{$search}%")
-                        ->orWhere('prenom', 'like', "%{$search}%")
-                        ->orWhere('email', 'like', "%{$search}%");
-                  });
+                    ->orWhereHas('personne', function ($pq) use ($search) {
+                        $pq->where('nom', 'like', "%{$search}%")
+                            ->orWhere('prenom', 'like', "%{$search}%")
+                            ->orWhere('email', 'like', "%{$search}%");
+                    });
             });
         }
 
@@ -98,10 +99,10 @@ class AgentController extends Controller
         $initialPassword = $accountService->generateInitialPassword();
 
         $agent = DB::transaction(function () use ($request, $accountService, $initialPassword) {
-            
+
             // 1. Création de la fiche d'identité civile (Personne)
             $personne = Personne::create([
-                'id' => (string) \Illuminate\Support\Str::uuid(),
+                'id' => (string) Str::uuid(),
                 'prenom' => $request->input('prenom'),
                 'nom' => $request->input('nom'),
                 'email' => $request->input('email'),
@@ -111,7 +112,7 @@ class AgentController extends Controller
 
             // 2. Création de la fiche d'Agent liée à la personne
             $agent = Agent::create([
-                'id' => (string) \Illuminate\Support\Str::uuid(),
+                'id' => (string) Str::uuid(),
                 'personne_id' => $personne->id,
                 'fonction_id' => $request->input('fonction_id'),
                 'sexe' => $request->input('sexe'),
@@ -174,7 +175,7 @@ class AgentController extends Controller
             // Données civiles (Personne)
             'prenom' => 'required|string|max:100',
             'nom' => 'required|string|max:100',
-            'email' => 'required|email|max:100|unique:personnes,email,' . $agent->personne_id,
+            'email' => 'required|email|max:100|unique:personnes,email,'.$agent->personne_id,
             'telephone' => 'required|string|max:15',
 
             // Données techniques (Agent)
@@ -186,7 +187,7 @@ class AgentController extends Controller
             'telephone_secondaire' => 'nullable|string|max:30',
             'adresse' => 'nullable|string|max:255',
             'profession' => 'nullable|string|max:255',
-            'matricule' => 'required|string|max:50|unique:agents,matricule,' . $agent->id,
+            'matricule' => 'required|string|max:50|unique:agents,matricule,'.$agent->id,
             'cni' => 'nullable|string|max:50',
             'statut' => 'required|string',
             'observations' => 'nullable|string',
@@ -200,7 +201,7 @@ class AgentController extends Controller
         Gate::authorize('admin.assign-fonction', [$request->input('fonction_id')]);
 
         DB::transaction(function () use ($request, $agent) {
-            
+
             // 1. Mise à jour de la personne civile
             $agent->personne->update([
                 'prenom' => $request->input('prenom'),
@@ -254,12 +255,12 @@ class AgentController extends Controller
         }
 
         DB::transaction(function () use ($agent) {
-            
+
             // Désactiver le compte d'authentification lié
             if ($agent->user) {
                 $agent->user->update([
                     'is_active' => false,
-                    'status' => 'suspended'
+                    'status' => 'suspended',
                 ]);
                 $agent->user->delete(); // Soft delete du compte user
             }
