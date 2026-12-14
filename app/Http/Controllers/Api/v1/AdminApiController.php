@@ -20,6 +20,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use App\Models\Affectation;
 use App\Models\Campagne;
@@ -555,6 +556,9 @@ class AdminApiController extends Controller
             'observations' => 'nullable|string',
         ]);
 
+        // SEC-011 : la fonction SUPER_ADMIN donne ROLE_SUPER_ADMIN au compte provisionné.
+        Gate::authorize('admin.assign-fonction', [$request->input('fonction_id')]);
+
         $agent = DB::transaction(function () use ($request, $accountService) {
             $personne = Personne::create([
                 'id' => (string) Str::uuid(),
@@ -621,6 +625,12 @@ class AdminApiController extends Controller
             'observations' => 'nullable|string',
         ]);
 
+        // SEC-011 : garde hiérarchique sur le compte lié et sur la fonction attribuée.
+        if ($agent->user) {
+            Gate::authorize('admin.manage-user', [$agent->user]);
+        }
+        Gate::authorize('admin.assign-fonction', [$request->input('fonction_id')]);
+
         DB::transaction(function () use ($request, $agent) {
             $agent->personne->update([
                 'prenom' => $request->input('prenom'),
@@ -662,6 +672,10 @@ class AdminApiController extends Controller
     public function destroyAgent(string $id): JsonResponse
     {
         $agent = Agent::findOrFail($id);
+
+        if ($agent->user) {
+            Gate::authorize('admin.manage-user', [$agent->user]); // SEC-011
+        }
 
         DB::transaction(function () use ($agent) {
             if ($agent->user) {
@@ -736,6 +750,11 @@ class AdminApiController extends Controller
             'roles.*' => 'exists:roles,id',
         ]);
 
+        // SEC-011 : seul un super-admin modifie un super-admin (profil, mot de passe, statut, rôles),
+        // attribue ROLE_SUPER_ADMIN ; un admin ne modifie pas ses propres rôles.
+        Gate::authorize('admin.manage-user', [$user]);
+        Gate::authorize('admin.assign-roles', [$request->input('roles', []), $user]);
+
         DB::transaction(function () use ($request, $user) {
             $user->fill($request->only('email', 'firstname', 'lastname', 'telephone', 'status', 'is_active'));
             
@@ -769,6 +788,8 @@ class AdminApiController extends Controller
             return $this->buildResponse(false, "Impossible de supprimer votre propre compte utilisateur !", null, [], 400);
         }
 
+        Gate::authorize('admin.manage-user', [$user]); // SEC-011
+
         DB::transaction(function () use ($user) {
             $user->is_active = false;
             $user->status = 'suspended';
@@ -795,6 +816,10 @@ class AdminApiController extends Controller
         ]);
 
         $overrides = $request->input('overrides', []);
+
+        // SEC-011 : pas de modification des permissions d'un super-admin ni des siennes,
+        // pas d'octroi d'une permission non détenue.
+        Gate::authorize('admin.manage-permissions', [$user, $overrides]);
 
         DB::transaction(function () use ($user, $overrides) {
             $user->permissions()->detach();
@@ -825,6 +850,8 @@ class AdminApiController extends Controller
             'roles' => 'required|array',
             'roles.*' => 'exists:roles,id',
         ]);
+
+        Gate::authorize('admin.assign-roles', [$request->input('roles', [])]); // SEC-011
 
         $user = DB::transaction(function () use ($request) {
             $user = User::create([

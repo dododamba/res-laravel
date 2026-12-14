@@ -7,6 +7,8 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use App\Http\Resources\ApiError;
 use Illuminate\Http\Request;
+use App\Policies\UserAdministrationPolicy;
+use Illuminate\Support\Facades\Gate;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -42,4 +44,12 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->context(fn () => app()->runningInConsole() && ! app()->runningUnitTests()
             ? []
             : ['request_id' => ApiError::requestId(request())]);
-    })->create();
+    })
+    ->booted(function () {
+        // SEC-011 — garde hiérarchique de l'administration des comptes (a03).
+        Gate::define('admin.manage-user', [UserAdministrationPolicy::class, 'manageUser']);
+        Gate::define('admin.assign-roles', [UserAdministrationPolicy::class, 'assignRoles']);
+        Gate::define('admin.manage-permissions', [UserAdministrationPolicy::class, 'managePermissions']);
+        Gate::define('admin.assign-fonction', [UserAdministrationPolicy::class, 'assignFonction']);
+    })
+    ->create();
