@@ -65,10 +65,26 @@ class AgentAccountService
     }
 
     /**
-     * Provisionne automatiquement un compte utilisateur d'authentification pour un Agent Territorial.
+     * Mot de passe initial aléatoire (SEC-012) : 14 caractères, lettres et chiffres
+     * (pas de symboles, pour la saisie sur tablette), environ 83 bits d'entropie.
      */
-    public function provisionAccount(Agent $agent): User
+    public function generateInitialPassword(): string
     {
+        return Str::password(14, letters: true, numbers: true, symbols: false, spaces: false);
+    }
+
+    /**
+     * Provisionne automatiquement un compte utilisateur d'authentification pour un Agent Territorial.
+     *
+     * SEC-012 : plus de mot de passe fixe. L'appelant fournit le mot de passe initial
+     * (generateInitialPassword) pour le communiquer une seule fois à l'administrateur
+     * créateur ; à défaut, un mot de passe aléatoire non communiqué est utilisé (l'administrateur
+     * devra en définir un). Le mot de passe en clair n'est jamais stocké ni journalisé.
+     */
+    public function provisionAccount(Agent $agent, ?string $plainPassword = null): User
+    {
+        $plainPassword ??= $this->generateInitialPassword();
+
         $personne = $agent->personne;
         if (is_null($personne) || empty($personne->email)) {
             throw new InvalidArgumentException("L'agent doit avoir une fiche de personne civile avec un email valide.");
@@ -80,7 +96,7 @@ class AgentAccountService
             throw new LogicException(sprintf("Un compte utilisateur avec l'email '%s' existe déjà.", $personne->email));
         }
 
-        return DB::transaction(function () use ($agent, $personne) {
+        return DB::transaction(function () use ($agent, $personne, $plainPassword) {
             
             // 1. Instanciation du compte utilisateur
             $user = User::create([
@@ -88,7 +104,7 @@ class AgentAccountService
                 'firstname' => $personne->prenom,
                 'lastname' => $personne->nom,
                 'telephone' => $personne->telephone,
-                'password' => Hash::make('12345678'), // Mot de passe par défaut sécurisé
+                'password' => Hash::make($plainPassword),
                 'is_verified' => true,
                 'is_active' => true,
                 'status' => 'active',

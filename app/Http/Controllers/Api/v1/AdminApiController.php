@@ -559,7 +559,10 @@ class AdminApiController extends Controller
         // SEC-011 : la fonction SUPER_ADMIN donne ROLE_SUPER_ADMIN au compte provisionné.
         Gate::authorize('admin.assign-fonction', [$request->input('fonction_id')]);
 
-        $agent = DB::transaction(function () use ($request, $accountService) {
+        // SEC-012 : mot de passe initial aléatoire, communiqué une seule fois dans cette réponse.
+        $initialPassword = $accountService->generateInitialPassword();
+
+        $agent = DB::transaction(function () use ($request, $accountService, $initialPassword) {
             $personne = Personne::create([
                 'id' => (string) Str::uuid(),
                 'prenom' => $request->input('prenom'),
@@ -587,13 +590,17 @@ class AdminApiController extends Controller
                 'observations' => $request->input('observations'),
             ]);
 
-            $accountService->provisionAccount($agent);
+            $accountService->provisionAccount($agent, $initialPassword);
 
             return $agent;
         });
 
         $agent->load(['personne', 'fonction', 'user']);
-        return $this->buildResponse(true, "Agent territorial créé avec son compte utilisateur.", $agent);
+        return $this->buildResponse(
+            true,
+            "Agent territorial créé avec son compte utilisateur. Mot de passe initial (affiché une seule fois, à transmettre à l'agent) : {$initialPassword}",
+            $agent
+        );
     }
 
     public function showAgent(string $id): JsonResponse

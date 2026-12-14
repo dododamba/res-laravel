@@ -91,7 +91,10 @@ class AgentController extends Controller
             'observations' => 'nullable|string',
         ]);
 
-        $agent = DB::transaction(function () use ($request, $accountService) {
+        // SEC-012 : mot de passe initial aléatoire, communiqué une seule fois à l'administrateur créateur.
+        $initialPassword = $accountService->generateInitialPassword();
+
+        $agent = DB::transaction(function () use ($request, $accountService, $initialPassword) {
             
             // 1. Création de la fiche d'identité civile (Personne)
             $personne = Personne::create([
@@ -123,14 +126,14 @@ class AgentController extends Controller
             ]);
 
             // 3. Provisionnement automatique du compte d'accès utilisateur (User + Role) via le Service dédié
-            $accountService->provisionAccount($agent);
+            $accountService->provisionAccount($agent, $initialPassword);
 
             return $agent;
         });
 
         return redirect()
             ->route('agent.index')
-            ->with('success', "L'agent territorial {$agent->personne->prenom} {$agent->personne->nom} a été créé avec son compte utilisateur.");
+            ->with('success', "L'agent territorial {$agent->personne->prenom} {$agent->personne->nom} a été créé avec son compte utilisateur. Mot de passe initial (affiché une seule fois, à transmettre à l'agent) : {$initialPassword}");
     }
 
     /**
