@@ -10,6 +10,7 @@ use App\Models\PaiementTaxe;
 use App\Models\Affectation;
 use App\Models\Parameters\Quartier;
 use App\Services\AgentScopeService;
+use App\Http\Resources\ApiError;
 use App\Traits\ApiResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
@@ -18,6 +19,9 @@ use DB;
 
 class MobileDashboardController extends Controller
 {
+    /** Message de refus hors périmètre (sans détail interne). BE-007. */
+    private const OUT_OF_SCOPE_MESSAGE = 'Accès refusé : ce quartier ne fait pas partie de votre périmètre autorisé.';
+
     use ApiResponse;
 
     protected AgentScopeService $scopeService;
@@ -215,11 +219,8 @@ class MobileDashboardController extends Controller
         try {
             $data = $this->statsService->getQuartierStats($user, $requestedQuartierId ? (string)$requestedQuartierId : null);
         } catch (\Illuminate\Auth\Access\AuthorizationException $e) {
-            return $this->buildResponse(
-                success: false,
-                message: $e->getMessage(),
-                statusCode: 403
-            );
+            // BE-007 : message fixe (plus de getMessage()), enveloppe d'erreur unique.
+            return ApiError::make($request, 403, self::OUT_OF_SCOPE_MESSAGE, [], 'forbidden');
         }
 
         // Structural adaptation to preserve backward compatibility for byQuartier & scope payload
@@ -274,17 +275,10 @@ class MobileDashboardController extends Controller
         try {
             $data = $this->statsService->getCarreStats($qId, $user, $cId);
         } catch (\Illuminate\Auth\Access\AuthorizationException $e) {
-            return $this->buildResponse(
-                success: false,
-                message: $e->getMessage(),
-                statusCode: 403
-            );
+            // BE-007 : message fixe (plus de getMessage()), enveloppe d'erreur unique.
+            return ApiError::make($request, 403, self::OUT_OF_SCOPE_MESSAGE, [], 'forbidden');
         } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
-            return $this->buildResponse(
-                success: false,
-                message: "Quartier introuvable.",
-                statusCode: 404
-            );
+            return ApiError::make($request, 404, 'Quartier introuvable.', [], 'not_found');
         }
 
         return $this->buildResponse(

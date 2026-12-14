@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Recensement;
 use App\Models\Maison;
 use App\Models\Operateur;
+use App\Exceptions\PublicErrorMessage;
 use App\Traits\ApiResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
@@ -158,7 +159,7 @@ class SyncApiController extends Controller
                     $syncedIds['recensements'][] = $id;
 
                 } catch (Exception $e) {
-                    $errors[] = "Ménage [ID: {$id}]: " . $e->getMessage();
+                    $errors[] = "Ménage [ID: {$id}]: " . PublicErrorMessage::from($e); // BE-007 : jamais de SQL/trace
                 }
             }
 
@@ -242,7 +243,7 @@ class SyncApiController extends Controller
                     $syncedIds['maisons'][] = $id;
 
                 } catch (Exception $e) {
-                    $errors[] = "Habitat [ID: {$id}]: " . $e->getMessage();
+                    $errors[] = "Habitat [ID: {$id}]: " . PublicErrorMessage::from($e); // BE-007 : jamais de SQL/trace
                 }
             }
 
@@ -375,7 +376,7 @@ class SyncApiController extends Controller
                     $syncedIds['operateurs'][] = $id;
 
                 } catch (Exception $e) {
-                    $errors[] = "Opérateur [ID: {$id}]: " . $e->getMessage();
+                    $errors[] = "Opérateur [ID: {$id}]: " . PublicErrorMessage::from($e); // BE-007 : jamais de SQL/trace
                 }
             }
         });

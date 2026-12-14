@@ -280,7 +280,10 @@ class TaxPaymentService
                 ]);
                 $errors[] = [
                     'uuid'    => $paymentData['uuid'] ?? null,
-                    'message' => $e->getMessage(),
+                    // BE-007 : message métier (validation) seulement, jamais de SQL ni de trace.
+                    'message' => $e instanceof ValidationException
+                        ? $e->getMessage()
+                        : 'Erreur technique lors de l\'enregistrement du paiement.',
                 ];
             }
         }
