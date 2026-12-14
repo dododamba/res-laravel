@@ -12,8 +12,8 @@ use Tests\TestCase;
  */
 class ApiErrorEnvelopeTest extends TestCase
 {
-    use RefreshDatabase;
     use CreatesSecurityActors;
+    use RefreshDatabase;
 
     private const ENVELOPE = ['success', 'status', 'message', 'errors', 'code', 'requestId'];
 

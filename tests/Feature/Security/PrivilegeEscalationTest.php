@@ -16,11 +16,13 @@ use Tests\TestCase;
  */
 class PrivilegeEscalationTest extends TestCase
 {
-    use RefreshDatabase;
     use CreatesSecurityActors;
+    use RefreshDatabase;
 
     private User $admin;
+
     private User $super;
+
     private array $h;
 
     protected function setUp(): void

@@ -2,7 +2,6 @@
 
 namespace App\Policies;
 
-use App\Models\Exoneration;
 use App\Models\User;
 use App\Policies\Concerns\ChecksRoleSlugs;
 

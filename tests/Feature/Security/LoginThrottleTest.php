@@ -12,8 +12,8 @@ use Tests\TestCase;
  */
 class LoginThrottleTest extends TestCase
 {
-    use RefreshDatabase;
     use CreatesSecurityActors;
+    use RefreshDatabase;
 
     private User $agent;
 

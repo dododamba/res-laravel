@@ -17,8 +17,8 @@ use Tests\TestCase;
  */
 class TokenLifecycleTest extends TestCase
 {
-    use RefreshDatabase;
     use CreatesSecurityActors;
+    use RefreshDatabase;
 
     public function test_le_login_renvoie_la_date_d_expiration(): void
     {

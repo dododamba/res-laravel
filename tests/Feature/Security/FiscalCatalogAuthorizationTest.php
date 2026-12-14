@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Security;
 
+use App\Models\Exoneration;
 use App\Models\Taxe;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Gate;
@@ -16,8 +17,8 @@ use Tests\TestCase;
  */
 class FiscalCatalogAuthorizationTest extends TestCase
 {
-    use RefreshDatabase;
     use CreatesSecurityActors;
+    use RefreshDatabase;
 
     private function makeTaxe(): Taxe
     {
@@ -121,7 +122,7 @@ class FiscalCatalogAuthorizationTest extends TestCase
             $this->assertTrue(Gate::forUser($agent)->denies($ability, Taxe::class), $ability);
             $this->assertTrue(Gate::forUser($admin)->allows($ability, Taxe::class), $ability);
         }
-        $this->assertTrue(Gate::forUser($agent)->denies('create', \App\Models\Exoneration::class));
-        $this->assertTrue(Gate::forUser($admin)->allows('create', \App\Models\Exoneration::class));
+        $this->assertTrue(Gate::forUser($agent)->denies('create', Exoneration::class));
+        $this->assertTrue(Gate::forUser($admin)->allows('create', Exoneration::class));
     }
 }

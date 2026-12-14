@@ -11,8 +11,8 @@ use Tests\TestCase;
  */
 class FlashMessageEscapingTest extends TestCase
 {
-    use RefreshDatabase;
     use CreatesSecurityActors;
+    use RefreshDatabase;
 
     public function test_les_messages_flash_sont_echappes(): void
     {
