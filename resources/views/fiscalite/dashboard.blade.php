@@ -16,6 +16,189 @@
 
 @section('content')
 
+{{-- [BE-019 / DEC-044 / DEC-047] Action administrateur manuelle « Créer les créances de l'exercice ». --}}
+@can('assessFiscalYear', App\Models\Taxe::class)
+    @php
+        $exercicesAutorises = \App\Services\AnnualTaxAssessmentService::allowedFiscalYears();
+        $exerciceParDefaut = (int) old('annee_fiscale', max($exercicesAutorises));
+        $resumeCreances = session('creances_annuelles');
+        // Libellés des motifs (clés de AnnualTaxAssessmentService::IGNORE_*), unité incluse.
+        $libellesIgnorees = [
+            'operateur_brouillon' => 'Opérateurs encore en brouillon',
+            'operateur_rejete' => 'Opérateurs rejetés',
+            'operateur_statut_inconnu' => 'Opérateurs au statut non reconnu',
+            'operateur_archive' => 'Opérateurs archivés',
+            'aucune_taxe_applicable' => 'Opérateurs sans taxe applicable',
+            'creance_supprimee_pour_cet_exercice' => 'Créances supprimées pour cet exercice (non recréées)',
+            'taxes_non_annuelles_exclues' => 'Taxes non annuelles exclues (mensuelles, trimestrielles, ponctuelles)',
+            'taxes_periodicite_inconnue' => 'Taxes à périodicité non renseignée ou non reconnue',
+        ];
+        $erreurExercice = $errors->first('annee_fiscale');
+    @endphp
+    <div class="card card-flush shadow-sm mb-5 mb-xl-10" id="kt_creances_annuelles">
+        <div class="card-header pt-5">
+            <h2 class="card-title align-items-start flex-column">
+                <span class="card-label fw-bold text-gray-900 fs-3">Créances de l'exercice</span>
+                <span class="text-muted mt-1 fw-semibold fs-7">
+                    Action manuelle réservée aux administrateurs : crée les créances manquantes des taxes annuelles pour les opérateurs soumis,
+                    contrôlés ou validés ; ne modifie jamais une créance existante et peut être relancée sans créer de doublon.
+                </span>
+            </h2>
+        </div>
+        <div class="card-body pt-2">
+            <form method="POST" action="{{ route('fiscalite.creances-annuelles.store') }}" id="form_creances_annuelles"
+                  class="d-flex flex-wrap align-items-end gap-4" novalidate>
+                @csrf
+                <div>
+                    <label for="creances_annee_fiscale" class="form-label fw-semibold required">Exercice fiscal</label>
+                    <select name="annee_fiscale" id="creances_annee_fiscale" required
+                            class="form-select form-select-solid w-175px {{ $erreurExercice ? 'is-invalid' : '' }}"
+                            @if($erreurExercice) aria-invalid="true" aria-describedby="creances_annee_fiscale_erreur" @endif>
+                        @foreach($exercicesAutorises as $exercice)
+                            <option value="{{ $exercice }}" {{ $exerciceParDefaut === (int) $exercice ? 'selected' : '' }}>
+                                Exercice {{ $exercice }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-primary" id="btn_creances_annuelles">
+                    <span class="indicator-label">Créer les créances de l'exercice</span>
+                    <span class="indicator-progress">Création en cours…
+                        <span class="spinner-border spinner-border-sm align-middle ms-2" aria-hidden="true"></span>
+                    </span>
+                </button>
+                @if($erreurExercice)
+                    <div id="creances_annee_fiscale_erreur" class="w-100 text-danger fw-semibold fs-7" role="alert">
+                        {{ $erreurExercice }}
+                    </div>
+                @endif
+            </form>
+
+            @if(is_array($resumeCreances))
+                <div class="border border-dashed border-gray-300 rounded p-5 mt-6" role="status" aria-live="polite" id="creances_annuelles_resume">
+                    <h3 class="fs-5 fw-bold text-gray-900 mb-4">
+                        Résultat pour l'exercice {{ $resumeCreances['annee_fiscale'] ?? '—' }}
+                    </h3>
+                    <div class="table-responsive">
+                        <table class="table table-row-dashed align-middle gs-0 gy-2 fs-6 mb-0 mw-600px">
+                            <tbody>
+                                <tr>
+                                    <th scope="row" class="text-gray-700 fw-semibold">Créances créées</th>
+                                    <td class="text-end fw-bold text-gray-900 tabular-nums">{{ number_format((int) ($resumeCreances['creees'] ?? 0), 0, ',', ' ') }}</td>
+                                </tr>
+                                <tr>
+                                    <th scope="row" class="text-gray-700 fw-semibold">Créances déjà présentes (inchangées)</th>
+                                    <td class="text-end fw-bold text-gray-900 tabular-nums">{{ number_format((int) ($resumeCreances['deja_presentes'] ?? 0), 0, ',', ' ') }}</td>
+                                </tr>
+                                @if(!empty($resumeCreances['ignorees']))
+                                    <tr>
+                                        <th scope="rowgroup" colspan="2" class="text-gray-900 fw-bold pt-4">Non traités</th>
+                                    </tr>
+                                @endif
+                                @foreach(($resumeCreances['ignorees'] ?? []) as $raison => $nombre)
+                                    <tr>
+                                        <th scope="row" class="text-gray-700 fw-semibold">{{ $libellesIgnorees[$raison] ?? 'Autre motif non traité ('.str_replace('_', ' ', (string) $raison).')' }}</th>
+                                        <td class="text-end fw-bold text-gray-900 tabular-nums">{{ number_format((int) $nombre, 0, ',', ' ') }}</td>
+                                    </tr>
+                                @endforeach
+                                <tr>
+                                    <th scope="row" class="text-muted fw-normal">Opérateurs examinés</th>
+                                    <td class="text-end text-muted tabular-nums">{{ number_format((int) ($resumeCreances['operateurs_examines'] ?? 0), 0, ',', ' ') }}</td>
+                                </tr>
+                                <tr>
+                                    <th scope="row" class="text-muted fw-normal">Taxes actives au catalogue</th>
+                                    <td class="text-end text-muted tabular-nums">{{ number_format((int) ($resumeCreances['taxes_actives'] ?? 0), 0, ',', ' ') }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            @endif
+        </div>
+    </div>
+
+    <!-- Confirmation avant envoi (modale Bootstrap/Metronic ; repli sur confirm() natif si Bootstrap absent) -->
+    <div class="modal fade" id="modal_creances_annuelles" tabindex="-1" aria-labelledby="modal_creances_annuelles_titre" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title fs-4 fw-bold" id="modal_creances_annuelles_titre">Confirmer la création des créances</h2>
+                    <button type="button" class="btn btn-icon btn-sm btn-active-icon-primary" data-bs-dismiss="modal" aria-label="Fermer">
+                        <i class="fas fa-times fs-3" aria-hidden="true"></i>
+                    </button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-3">
+                        Créer les créances manquantes de l'<strong>exercice <span data-creances-exercice>{{ $exerciceParDefaut }}</span></strong>
+                        (taxes annuelles, opérateurs soumis, contrôlés ou validés) ?
+                    </p>
+                    <p class="text-muted fs-7 mb-0">Les créances existantes ne seront pas modifiées. L'opération peut être relancée sans créer de doublon.</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Annuler</button>
+                    <button type="button" class="btn btn-primary" id="btn_creances_annuelles_confirmer">Confirmer la création</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @push('scripts')
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            var form = document.getElementById('form_creances_annuelles');
+            var select = document.getElementById('creances_annee_fiscale');
+            var submitBtn = document.getElementById('btn_creances_annuelles');
+            var modalEl = document.getElementById('modal_creances_annuelles');
+            var confirmBtn = document.getElementById('btn_creances_annuelles_confirmer');
+            if (!form || !select || !submitBtn) { return; }
+
+            var confirmed = false;
+            var modal = (window.bootstrap && bootstrap.Modal && modalEl) ? bootstrap.Modal.getOrCreateInstance(modalEl) : null;
+
+            function envoyer() {
+                confirmed = true;
+                submitBtn.setAttribute('data-kt-indicator', 'on');
+                submitBtn.disabled = true;
+                submitBtn.setAttribute('aria-busy', 'true');
+                if (confirmBtn) { confirmBtn.disabled = true; }
+                form.submit();
+            }
+
+            form.addEventListener('submit', function (e) {
+                if (confirmed || submitBtn.disabled) { e.preventDefault(); return; }
+                e.preventDefault();
+                var exercice = select.value;
+                if (modal) {
+                    modalEl.querySelectorAll('[data-creances-exercice]').forEach(function (n) { n.textContent = exercice; });
+                    modal.show();
+                } else if (window.confirm("Créer les créances manquantes de l'exercice " + exercice + " ? Les créances existantes ne seront pas modifiées.")) {
+                    envoyer();
+                }
+            });
+
+            if (modal && confirmBtn) {
+                modalEl.addEventListener('shown.bs.modal', function () { confirmBtn.focus(); });
+                confirmBtn.addEventListener('click', function () {
+                    if (confirmBtn.disabled) { return; }
+                    envoyer();
+                });
+            }
+
+            // Retour arrière (cache navigateur) : réactiver le formulaire.
+            window.addEventListener('pageshow', function (e) {
+                if (e.persisted) {
+                    confirmed = false;
+                    submitBtn.disabled = false;
+                    submitBtn.removeAttribute('data-kt-indicator');
+                    submitBtn.removeAttribute('aria-busy');
+                    if (confirmBtn) { confirmBtn.disabled = false; }
+                }
+            });
+        });
+    </script>
+    @endpush
+@endcan
+
 <!-- Row 1: KPI Cards -->
 <div class="row g-5 g-xl-10 mb-5 mb-xl-10">
     <!-- Montant Attendu -->
