@@ -3,20 +3,21 @@
 namespace App\Http\Controllers\Api\v1;
 
 use App\Http\Controllers\Controller;
-use App\Models\Parameters\Quartier;
-use App\Models\Parameters\Carre;
-use App\Models\Parameters\Secteur;
+use App\Models\Campagne;
+use App\Models\Parameters\Assainissement;
 use App\Models\Parameters\Avenue;
 use App\Models\Parameters\BesoinPrioritaire;
-use App\Models\Parameters\Fonction;
+use App\Models\Parameters\Carre;
 use App\Models\Parameters\CategorieActivite;
-use App\Models\Parameters\TypeBatiment;
-use App\Models\Parameters\TypePropriete;
+use App\Models\Parameters\CategorieOperateur;
+use App\Models\Parameters\Fonction;
+use App\Models\Parameters\GestionDechet;
+use App\Models\Parameters\Quartier;
+use App\Models\Parameters\Secteur;
 use App\Models\Parameters\SourceEau;
 use App\Models\Parameters\SourceEnergie;
-use App\Models\Parameters\Assainissement;
-use App\Models\Parameters\GestionDechet;
-use App\Models\Campagne;
+use App\Models\Parameters\TypeBatiment;
+use App\Models\Parameters\TypePropriete;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 
@@ -35,7 +36,7 @@ class ReferenceApiController extends Controller
         $carres = Carre::active()->orderBy('ordre_affichage')->get(['id', 'nom', 'code', 'slug', 'quartier_id', 'est_chef', 'chef_nom', 'chef_telephone']);
         $secteurs = Secteur::active()->orderBy('ordre_affichage')->get(['id', 'nom', 'code', 'slug', 'carre_id']);
         $avenues = Avenue::active()->orderBy('ordre_affichage')->get(['id', 'nom', 'code', 'slug', 'secteur_id']);
-        
+
         $priorites = BesoinPrioritaire::active()->orderBy('ordre_affichage')->get(['id', 'nom', 'code', 'slug', 'couleur', 'icone']);
         $fonctions = Fonction::active()->orderBy('ordre_affichage')->get(['id', 'nom', 'code', 'slug', 'couleur', 'icone']);
         $campagnes = Campagne::active()->orderBy('ordre_affichage')->get(['id', 'nom', 'code', 'slug', 'statut']);
@@ -47,10 +48,12 @@ class ReferenceApiController extends Controller
         $sourcesEnergie = SourceEnergie::active()->orderBy('ordre_affichage')->get(['id', 'nom', 'code', 'slug', 'couleur', 'icone']);
         $assainissements = Assainissement::active()->orderBy('ordre_affichage')->get(['id', 'nom', 'code', 'slug', 'couleur', 'icone']);
         $gestionDechets = GestionDechet::active()->orderBy('ordre_affichage')->get(['id', 'nom', 'code', 'slug', 'couleur', 'icone']);
+        // API-009 : secteur d'activité d'un opérateur, envoyé par le mobile en `categorie_id` (table `categorie_operateurs`).
+        $categoriesOperateurs = CategorieOperateur::active()->orderBy('ordre_affichage')->get(['id', 'nom', 'code', 'slug', 'couleur', 'icone']);
 
         return $this->buildResponse(
             success: true,
-            message: "Référentiels mobiles récupérés avec succès.",
+            message: 'Référentiels mobiles récupérés avec succès.',
             data: [
                 'geographie' => [
                     'quartiers' => $quartiers,
@@ -68,6 +71,7 @@ class ReferenceApiController extends Controller
                     'sources_energie' => $sourcesEnergie,
                     'assainissements' => $assainissements,
                     'gestion_dechets' => $gestionDechets,
+                    'categories_operateurs' => $categoriesOperateurs,
                 ],
                 'campagnes' => $campagnes,
             ]
