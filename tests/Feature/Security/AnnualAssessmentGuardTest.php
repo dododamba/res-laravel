@@ -41,7 +41,7 @@ class AnnualAssessmentGuardTest extends TestCase
             'montant' => 50000, 'mode_calcul' => 'fixe', 'periodicite' => 'annuelle', 'actif' => true, 'ordre' => 1,
         ]);
         Operateur::create([
-            'id' => (string) Str::uuid(), 'uuid' => (string) Str::uuid(), 'nom_commercial' => 'TEST_Boutique', 'effectif_total' => 1,
+            'id' => (string) Str::uuid(), 'uuid' => (string) Str::uuid(), 'nom_commercial' => 'TEST_Boutique', 'effectif_total' => 1, 'statut' => 'valide',
         ]);
     }
 
