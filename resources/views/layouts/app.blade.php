@@ -60,7 +60,7 @@
                                         <i class="fas fa-check-circle fs-2hx text-success me-4"></i>
                                         <div class="d-flex flex-column">
                                             <h4 class="fw-bold text-gray-900 mb-1 fs-6">Succès</h4>
-                                            <span class="text-gray-700 fw-semibold">{!! session('success') !!}</span>
+                                            <span class="text-gray-700 fw-semibold">{{ session('success') }}</span>
                                         </div>
                                         <button type="button" class="position-absolute position-sm-relative m-2 m-sm-0 top-0 end-0 btn btn-icon ms-sm-auto" data-bs-dismiss="alert">
                                             <i class="fas fa-times text-success fs-3"></i>
@@ -73,7 +73,7 @@
                                         <i class="fas fa-exclamation-triangle fs-2hx text-danger me-4"></i>
                                         <div class="d-flex flex-column">
                                             <h4 class="fw-bold text-gray-900 mb-1 fs-6">Erreur</h4>
-                                            <span class="text-gray-700 fw-semibold">{!! session('error') !!}</span>
+                                            <span class="text-gray-700 fw-semibold">{{ session('error') }}</span>
                                         </div>
                                         <button type="button" class="position-absolute position-sm-relative m-2 m-sm-0 top-0 end-0 btn btn-icon ms-sm-auto" data-bs-dismiss="alert">
                                             <i class="fas fa-times text-danger fs-3"></i>
@@ -86,7 +86,7 @@
                                         <i class="fas fa-exclamation-circle fs-2hx text-warning me-4"></i>
                                         <div class="d-flex flex-column">
                                             <h4 class="fw-bold text-gray-900 mb-1 fs-6">Avertissement</h4>
-                                            <span class="text-gray-700 fw-semibold">{!! session('warning') !!}</span>
+                                            <span class="text-gray-700 fw-semibold">{{ session('warning') }}</span>
                                         </div>
                                         <button type="button" class="position-absolute position-sm-relative m-2 m-sm-0 top-0 end-0 btn btn-icon ms-sm-auto" data-bs-dismiss="alert">
                                             <i class="fas fa-times text-warning fs-3"></i>
@@ -99,7 +99,7 @@
                                         <i class="fas fa-info-circle fs-2hx text-info me-4"></i>
                                         <div class="d-flex flex-column">
                                             <h4 class="fw-bold text-gray-900 mb-1 fs-6">Information</h4>
-                                            <span class="text-gray-700 fw-semibold">{!! session('info') !!}</span>
+                                            <span class="text-gray-700 fw-semibold">{{ session('info') }}</span>
                                         </div>
                                         <button type="button" class="position-absolute position-sm-relative m-2 m-sm-0 top-0 end-0 btn btn-icon ms-sm-auto" data-bs-dismiss="alert">
                                             <i class="fas fa-times text-info fs-3"></i>
