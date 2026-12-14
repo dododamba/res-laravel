@@ -98,4 +98,46 @@ class PaymentPeriodFromAssessmentTest extends TestCase
         }
         $this->assertSame(2, TaxeOperateur::withTrashed()->count(), 'aucune créance créée');
     }
+
+    public function test_periode_d_un_autre_exercice_que_la_creance_422_et_rien_ecrit(): void
+    {
+        $avant = $this->etat();
+
+        foreach ([
+            'créance 2025, période 2026' => ['taxe_operateur_id' => $this->c2025->id, 'periode_fiscale' => '2026'],
+            'créance 2025, période 2026-T1' => ['taxe_operateur_id' => $this->c2025->id, 'periode_fiscale' => '2026-T1'],
+            'créance 2026, période 2025' => ['taxe_operateur_id' => $this->c2026->id, 'periode_fiscale' => '2025'],
+            'créance 2025, opérateur et taxe cohérents, période 2026' => [
+                'taxe_operateur_id' => $this->c2025->id, 'operateur_id' => $this->op->uuid,
+                'selected_tax_type_id' => $this->patente->id, 'periode_fiscale' => '2026',
+            ],
+            'période sans année en tête' => ['taxe_operateur_id' => $this->c2025->id, 'periode_fiscale' => 'T1-2025'],
+        ] as $cas => $champs) {
+            $this->assert422($this->payer($this->paiement($champs), $this->agent), 'periode_fiscale', $cas);
+        }
+
+        $lot = $this->syncPaiements([
+            $refuse = $this->paiement(['taxe_operateur_id' => $this->c2025->id, 'periode_fiscale' => '2026']),
+        ], $this->agent);
+        $lot->assertOk();
+        $this->assertSame([], $lot->json('data.synced'));
+        $this->assertSame($refuse['uuid'], $lot->json('data.errors.0.uuid'));
+        $this->assertSame('validation_failed', $lot->json('data.errors.0.code'));
+
+        $this->assertSame($avant, $this->etat(), 'rien écrit');
+    }
+
+    public function test_lot_mixte_la_periode_refusee_ne_bloque_pas_les_autres_paiements(): void
+    {
+        $res = $this->syncPaiements([
+            $ok = $this->paiement(['taxe_operateur_id' => $this->c2025->id, 'periode_fiscale' => '2025', 'montant' => 300]),
+            $ko = $this->paiement(['taxe_operateur_id' => $this->c2025->id, 'periode_fiscale' => '2026', 'montant' => 400]),
+        ], $this->agent);
+
+        $res->assertOk();
+        $this->assertSame([$ok['uuid']], array_column($res->json('data.synced'), 'uuid'));
+        $this->assertSame([$ko['uuid']], array_column($res->json('data.errors'), 'uuid'));
+        $this->assertSame(300.0, (float) $this->c2025->fresh()->montant_paye);
+        $this->assertSame(['2025'], PaiementTaxe::pluck('periode')->all());
+    }
 }
