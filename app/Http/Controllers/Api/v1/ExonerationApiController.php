@@ -9,6 +9,7 @@ use App\Services\TaxCalculationService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Exception;
 
@@ -22,6 +23,9 @@ class ExonerationApiController extends Controller
 
     public function index(Request $request): JsonResponse
     {
+        // SEC-003 : autorisation hors try/catch (un 403 ne doit pas être converti en 500/422).
+        Gate::authorize('viewAny', Exoneration::class);
+
         try {
             $query = Exoneration::with(['taxeOperateur.taxe', 'taxeOperateur.operateur'])->latest('date_exoneration');
             $exonerations = $query->paginate($request->input('per_page', 20));
@@ -34,6 +38,8 @@ class ExonerationApiController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        Gate::authorize('create', Exoneration::class);
+
         try {
             $validated = $request->validate([
                 'taxe_operateur_id' => 'required|exists:taxe_operateurs,id',

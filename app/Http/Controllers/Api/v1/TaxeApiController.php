@@ -7,6 +7,7 @@ use App\Models\Taxe;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Exception;
 
@@ -16,6 +17,9 @@ class TaxeApiController extends Controller
 
     public function index(Request $request): JsonResponse
     {
+        // SEC-003 : autorisation hors try/catch (un 403 ne doit pas être converti en 500/422).
+        Gate::authorize('viewAny', Taxe::class);
+
         try {
             $query = Taxe::query()->latest('ordre');
 
@@ -55,6 +59,8 @@ class TaxeApiController extends Controller
 
     public function show(string $id): JsonResponse
     {
+        Gate::authorize('viewAny', Taxe::class);
+
         try {
             $taxe = Taxe::where('id', $id)->orWhere('uuid', $id)->firstOrFail();
 
@@ -75,6 +81,8 @@ class TaxeApiController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        Gate::authorize('create', Taxe::class);
+
         try {
             $validated = $request->validate([
                 'nom' => 'required|string|max:255',
@@ -117,6 +125,8 @@ class TaxeApiController extends Controller
 
     public function update(Request $request, string $id): JsonResponse
     {
+        Gate::authorize('update', Taxe::class);
+
         try {
             $taxe = Taxe::where('id', $id)->orWhere('uuid', $id)->firstOrFail();
 
@@ -153,6 +163,8 @@ class TaxeApiController extends Controller
 
     public function destroy(string $id): JsonResponse
     {
+        Gate::authorize('delete', Taxe::class);
+
         try {
             $taxe = Taxe::where('id', $id)->orWhere('uuid', $id)->firstOrFail();
             $taxe->delete();

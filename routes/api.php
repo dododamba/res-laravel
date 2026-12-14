@@ -25,24 +25,11 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         });
     });
 
-    // 1. Routes d'authentification publiques (génération de tokens JWT/Sanctum)
-    Route::post('/login', [App\Http\Controllers\Api\v1\AuthApiController::class, 'login'])->name('login');
-
     // 2. Routes d'enquêtes sécurisées (requiert un token Sanctum valide d'enquêteur)
     Route::middleware('auth:sanctum')->group(function () {
         
-        // Enquêtes de ménages (Recensements)
-        Route::post('/recensements', [SurveyApiController::class, 'createRecensement'])->name('recensements.create');
-
-        // Enquêtes d'habitations (Maisons)
-        Route::post('/maisons', [SurveyApiController::class, 'createMaison'])->name('maisons.create');
-
-        // Enquêtes d'opérateurs économiques
-        Route::post('/operateurs', [SurveyApiController::class, 'createOperateur'])->name('operateurs.create');
-
         // Endpoints de synchronisation offline/online (Sync)
         Route::post('/sync/pull', [App\Http\Controllers\Api\v1\SyncApiController::class, 'pull'])->name('sync.pull');
-        Route::post('/sync/push', [App\Http\Controllers\Api\v1\SyncApiController::class, 'push'])->name('sync.push');
         Route::post('/sync', [App\Http\Controllers\Api\v1\SyncApiController::class, 'push'])->name('sync');
 
         // Référentiels géographiques et de paramétrages pour le mobile (Reference)
@@ -51,40 +38,56 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         // Indicateurs et affectations géographiques pour le dashboard mobile
         Route::get('/dashboard', [App\Http\Controllers\Api\v1\MobileDashboardController::class, 'getDashboard'])->name('mobile.dashboard');
         Route::get('/assignments', [App\Http\Controllers\Api\v1\MobileDashboardController::class, 'getAssignments'])->name('mobile.assignments');
-        Route::get('/global-stats', [App\Http\Controllers\Api\v1\MobileDashboardController::class, 'getGlobalStats'])->name('mobile.global-stats');
         Route::get('/statistics/global', [App\Http\Controllers\Api\v1\MobileDashboardController::class, 'getGlobalStats'])->name('mobile.statistics.global');
-        Route::get('/dashboard/statistics', [App\Http\Controllers\Api\v1\MobileDashboardController::class, 'getStatistics'])->name('mobile.dashboard.statistics');
-        Route::get('/statistics/by-quartier', [App\Http\Controllers\Api\v1\MobileDashboardController::class, 'getStatistics'])->name('mobile.statistics.by-quartier');
         Route::get('/statistics/quartiers', [App\Http\Controllers\Api\v1\MobileDashboardController::class, 'getStatistics'])->name('mobile.statistics.quartiers');
         Route::get('/statistics/quartiers/{quartier}/carres', [App\Http\Controllers\Api\v1\MobileDashboardController::class, 'getCarreStatistics'])->name('mobile.statistics.quartier.carres');
-        Route::get('/statistics/carres', [App\Http\Controllers\Api\v1\MobileDashboardController::class, 'getCarreStatistics'])->name('mobile.statistics.carres');
 
         // Endpoint de recherche globale multi-critères
         Route::get('/search', [App\Http\Controllers\Api\v1\SearchApiController::class, 'search'])->name('mobile.search');
 
         // -------------------------------------------------------------
-        // REST API Fiscalité Municipale & Recouvrement (legacy)
+        // ROUTES LEGACY (DEC-012 / API-011 / SEC-003) — non appelées par le mobile ni
+        // par les vues Blade. Conservées (non supprimées) mais RÉSERVÉES AUX ADMINISTRATEURS
+        // (ROLE_ADMIN, ROLE_SUPER_ADMIN). Retrait définitif à statuer en V8.
         // -------------------------------------------------------------
-        Route::get('/taxes', [App\Http\Controllers\Api\v1\TaxeApiController::class, 'index']);
-        Route::get('/taxes/{id}', [App\Http\Controllers\Api\v1\TaxeApiController::class, 'show']);
-        Route::post('/taxes', [App\Http\Controllers\Api\v1\TaxeApiController::class, 'store']);
-        Route::put('/taxes/{id}', [App\Http\Controllers\Api\v1\TaxeApiController::class, 'update']);
-        Route::delete('/taxes/{id}', [App\Http\Controllers\Api\v1\TaxeApiController::class, 'destroy']);
+        Route::middleware('admin.api')->group(function () {
+            // Doublon de /auth/login : inerte (exige déjà un jeton administrateur).
+            Route::post('/login', [App\Http\Controllers\Api\v1\AuthApiController::class, 'login'])->name('login');
 
-        Route::get('/paiements', [App\Http\Controllers\Api\v1\PaiementApiController::class, 'index']);
-        Route::post('/paiements', [App\Http\Controllers\Api\v1\PaiementApiController::class, 'store']);
-        Route::post('/paiements/create', [App\Http\Controllers\Api\v1\PaiementApiController::class, 'store']);
+            Route::post('/recensements', [SurveyApiController::class, 'createRecensement'])->name('recensements.create');
+            Route::post('/maisons', [SurveyApiController::class, 'createMaison'])->name('maisons.create');
+            Route::post('/operateurs', [SurveyApiController::class, 'createOperateur'])->name('operateurs.create');
+            Route::post('/sync/push', [App\Http\Controllers\Api\v1\SyncApiController::class, 'push'])->name('sync.push');
 
-        // Legacy endpoint (conservé pour compatibilité)
-        Route::get('/operateurs/{id}/taxes', [App\Http\Controllers\Api\v1\OperateurTaxeApiController::class, 'getOperateurTaxes']);
-        Route::get('/dashboard/taxes', [App\Http\Controllers\Api\v1\FiscalDashboardApiController::class, 'getDashboardStats']);
-        Route::get('/statistiques/taxes', [App\Http\Controllers\Api\v1\FiscalDashboardApiController::class, 'getDashboardStats']);
+            Route::get('/global-stats', [App\Http\Controllers\Api\v1\MobileDashboardController::class, 'getGlobalStats'])->name('mobile.global-stats');
+            Route::get('/dashboard/statistics', [App\Http\Controllers\Api\v1\MobileDashboardController::class, 'getStatistics'])->name('mobile.dashboard.statistics');
+            Route::get('/statistics/by-quartier', [App\Http\Controllers\Api\v1\MobileDashboardController::class, 'getStatistics'])->name('mobile.statistics.by-quartier');
+            Route::get('/statistics/carres', [App\Http\Controllers\Api\v1\MobileDashboardController::class, 'getCarreStatistics'])->name('mobile.statistics.carres');
 
-        Route::get('/recouvrements', [App\Http\Controllers\Api\v1\RecouvrementApiController::class, 'index']);
-        Route::post('/recouvrements', [App\Http\Controllers\Api\v1\RecouvrementApiController::class, 'store']);
+            // -------------------------------------------------------------
+            // REST API Fiscalité Municipale & Recouvrement (legacy)
+            // -------------------------------------------------------------
+            Route::get('/taxes', [App\Http\Controllers\Api\v1\TaxeApiController::class, 'index']);
+            Route::get('/taxes/{id}', [App\Http\Controllers\Api\v1\TaxeApiController::class, 'show']);
+            Route::post('/taxes', [App\Http\Controllers\Api\v1\TaxeApiController::class, 'store']);
+            Route::put('/taxes/{id}', [App\Http\Controllers\Api\v1\TaxeApiController::class, 'update']);
+            Route::delete('/taxes/{id}', [App\Http\Controllers\Api\v1\TaxeApiController::class, 'destroy']);
 
-        Route::get('/exonerations', [App\Http\Controllers\Api\v1\ExonerationApiController::class, 'index']);
-        Route::post('/exonerations', [App\Http\Controllers\Api\v1\ExonerationApiController::class, 'store']);
+            Route::get('/paiements', [App\Http\Controllers\Api\v1\PaiementApiController::class, 'index']);
+            Route::post('/paiements', [App\Http\Controllers\Api\v1\PaiementApiController::class, 'store']);
+            Route::post('/paiements/create', [App\Http\Controllers\Api\v1\PaiementApiController::class, 'store']);
+
+            // Legacy endpoint (conservé pour compatibilité)
+            Route::get('/operateurs/{id}/taxes', [App\Http\Controllers\Api\v1\OperateurTaxeApiController::class, 'getOperateurTaxes']);
+            Route::get('/dashboard/taxes', [App\Http\Controllers\Api\v1\FiscalDashboardApiController::class, 'getDashboardStats']);
+            Route::get('/statistiques/taxes', [App\Http\Controllers\Api\v1\FiscalDashboardApiController::class, 'getDashboardStats']);
+
+            Route::get('/recouvrements', [App\Http\Controllers\Api\v1\RecouvrementApiController::class, 'index']);
+            Route::post('/recouvrements', [App\Http\Controllers\Api\v1\RecouvrementApiController::class, 'store']);
+
+            Route::get('/exonerations', [App\Http\Controllers\Api\v1\ExonerationApiController::class, 'index']);
+            Route::post('/exonerations', [App\Http\Controllers\Api\v1\ExonerationApiController::class, 'store']);
+        });
 
         // -------------------------------------------------------------
         // COLLECTE FISCALE MOBILE — Endpoints dédiés v2
