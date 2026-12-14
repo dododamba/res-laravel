@@ -1,0 +1,235 @@
+{
+  "_source": "Capturé le 2026-12-14 par a11 : code mobile réel (rescencement-mob be2c7c5, e2e/live/live-sync.e2e-spec.ts) contre Laravel b33ed14 jetable. Identifiants de référentiel remplacés par des jetons @geo/@param (résolus par code via GET /references), @user = agent connecté, @assessment:CODE = créance de l opérateur pour la taxe CODE.",
+  "sync_push": {
+    "menages": [
+      {
+        "numeroDossier": "DOS-2305",
+        "quartier_id": "@geo:quartiers:TEST-Q-E2E",
+        "carre_id": "@geo:carres:TEST-C-E2E",
+        "secteur": "Secteur 3",
+        "adresse": "TEST_Rue E2E 1",
+        "chefUuid": "a915f11e-c527-4bd2-abb1-8f465ff758a9",
+        "chefNom": "TEST_Chef",
+        "chefPrenom": "TEST_P",
+        "chefSexe": "M",
+        "chefAge": 45,
+        "chefHandicape": false,
+        "telephonePrincipal": "66112233",
+        "telephoneSecondaire": "",
+        "situationMatrimoniale": "Marié(e)",
+        "chefProfession": "TEST_Commerçant",
+        "chefInstruction": "Secondaire",
+        "priorites": [
+          "@param:besoins_prioritaires:EAU",
+          "@param:besoins_prioritaires:SECURITE"
+        ],
+        "gps_latitude": "",
+        "gps_longitude": "",
+        "gps_altitude": "",
+        "gps_precision": "",
+        "members": [
+          {
+            "uuid": "a915f11e-c527-4bd2-abb1-8f465ff758a9",
+            "nom": "TEST_Chef",
+            "prenom": "TEST_P",
+            "sexe": "M",
+            "age": 45,
+            "lien": "Chef",
+            "niveauScolaire": "Secondaire",
+            "estHandicape": false,
+            "profession": "TEST_Commerçant",
+            "situationMatrimoniale": "Marié(e)",
+            "telephone": "66112233"
+          },
+          {
+            "uuid": "7d9fe090-2c30-4765-8b67-3ba2cf590e2e",
+            "nom": "TEST_Chef",
+            "prenom": "TEST_Enfant",
+            "sexe": "F",
+            "age": 4,
+            "lien": "Enfant",
+            "niveauScolaire": "Prescolaire",
+            "estHandicape": true
+          },
+          {
+            "uuid": "fbfb95ab-6de1-4fa0-a705-7b23c02b1fef",
+            "nom": "TEST_Chef",
+            "prenom": "TEST_Epouse",
+            "sexe": "F",
+            "age": 38,
+            "lien": "Conjoint",
+            "niveauScolaire": "Primaire",
+            "estHandicape": false
+          }
+        ],
+        "documents": [
+          {
+            "type": "cni",
+            "label": "Carte Nationale d'Identité (CNI)",
+            "added": false
+          },
+          {
+            "type": "acte",
+            "label": "Acte de Naissance / Filiation",
+            "added": false
+          },
+          {
+            "type": "autre",
+            "label": "Photo Foyer / Document Complémentaire",
+            "added": false
+          }
+        ],
+        "uuid": "548614c9-7b47-4bee-b474-b040935a4cd3",
+        "userId": "@user",
+        "createdAt": "2026-12-14T22:24:09.225Z",
+        "updatedAt": "2026-12-14T22:24:09.225Z",
+        "status": "pending_sync",
+        "version": 1
+      }
+    ],
+    "habitats": [
+      {
+        "numero_porte": "TEST_12",
+        "adresse": "TEST_Rue E2E 2",
+        "quartier_id": "@geo:quartiers:TEST-Q-E2E",
+        "carre_id": "@geo:carres:TEST-C-E2E",
+        "secteur": "Secteur 3",
+        "typeHabitation": "@param:types_construction:VILLA",
+        "usage": "@param:usages_principaux:HABITATION",
+        "anneeConstruction": 2015,
+        "nombrePieces": 4,
+        "nombreEtages": null,
+        "nombreHommes": null,
+        "nombreFemmes": null,
+        "nombreEnfants": null,
+        "occupation": "",
+        "materiauMurs": "",
+        "materiauToiture": "",
+        "materiauSol": "",
+        "etatGeneral": "",
+        "statutFoncier": "@param:statuts_fonciers:TITRE_FONCIER",
+        "accesEau": "@param:sources_eau:BORNE",
+        "accesElectricite": "@param:sources_energie:SOLAIRE",
+        "accesAssainissement": "@param:assainissements:LATRINES",
+        "gestionDechets": "@param:gestion_dechets:CAMION",
+        "accesVoirie": "",
+        "accesInternet": "",
+        "gps_latitude": "",
+        "gps_longitude": "",
+        "gps_altitude": "",
+        "gps_precision": "",
+        "gps_date_capture": "",
+        "proprietaire_nom": "",
+        "proprietaire_telephone": "",
+        "documents": [
+          {
+            "type": "facade",
+            "label": "Photo Façade Habitation",
+            "added": false
+          },
+          {
+            "type": "interieur",
+            "label": "Photo Vue d'Ensemble",
+            "added": false
+          },
+          {
+            "type": "foncier",
+            "label": "Titre Foncier / Attestation de Vente",
+            "added": false
+          }
+        ],
+        "uuid": "960e3c54-76f0-4aaa-aea3-f48bbf96819f",
+        "userId": "@user",
+        "createdAt": "2026-12-14T22:24:09.542Z",
+        "updatedAt": "2026-12-14T22:24:09.542Z",
+        "status": "pending_sync",
+        "version": 1
+      }
+    ],
+    "operateurs": [
+      {
+        "nomCommercial": "TEST_Boutique E2E",
+        "raisonSociale": "",
+        "promoteur": "TEST_Prenom TEST_Nom",
+        "telephone": "66223344",
+        "email": "",
+        "adresse": "TEST_Rue E2E 3",
+        "quartier_id": "@geo:quartiers:TEST-Q-E2E",
+        "carre_id": "@geo:carres:TEST-C-E2E",
+        "secteur": "Secteur 3",
+        "rccm": "",
+        "nif": "",
+        "categorieEntreprise": "PME",
+        "categorie_id": "@param:categories_operateurs:COMMERCE_DETAIL",
+        "statutLocal": "",
+        "effectif": 3,
+        "situationFiscale": "",
+        "dateCreation": "",
+        "taxesApplicables": "Taxe d'occupation du domaine public (ODP)",
+        "montantAttendu": 15000,
+        "montantPaye": 15000,
+        "resteAPayer": 0,
+        "statutPaiement": "Solde",
+        "gps_latitude": "",
+        "gps_longitude": "",
+        "gps_altitude": "",
+        "gps_precision": "",
+        "operateur_id": "",
+        "documents": [
+          {
+            "type": "rccm",
+            "label": "Extrait Registre de Commerce (RCCM)",
+            "added": false
+          },
+          {
+            "type": "nif",
+            "label": "Carte d'Immatriculation Fiscale (NIF)",
+            "added": false
+          },
+          {
+            "type": "devanture",
+            "label": "Photo Devanture / Établissement",
+            "added": false
+          }
+        ],
+        "uuid": "747e1a38-85b9-4295-8683-190b10de8f10",
+        "userId": "@user",
+        "createdAt": "2026-12-14T22:24:09.854Z",
+        "updatedAt": "2026-12-14T22:24:09.854Z",
+        "status": "pending_sync",
+        "version": 1
+      }
+    ]
+  },
+  "tax_payments_sync": {
+    "payments": [
+      {
+        "uuid": "464ab384-05ca-412d-b4a1-ac903c2f1e48",
+        "taxe_operateur_id": "@assessment:TAX-SALU",
+        "operateur_id": "747e1a38-85b9-4295-8683-190b10de8f10",
+        "taxe_nom": "Taxe d'Assainissement et de Salubrité Publique",
+        "montant": 1000,
+        "mode_paiement": "Espèces",
+        "date_paiement": "2026-12-14T22:24:11.525Z",
+        "reference": "TEST_REF_E2E",
+        "periode_fiscale": "2026",
+        "device_id": "82ef1b95-a5a9-460d-adc9-14b6e620fcd5",
+        "agent_id": "@user"
+      }
+    ]
+  },
+  "tax_collection_form_post": {
+    "uuid": "9f2e63d8-cdf6-43f2-a453-74c0817a9936",
+    "taxe_operateur_id": null,
+    "operateur_id": "747e1a38-85b9-4295-8683-190b10de8f10",
+    "taxe_nom": "Taxe d'Assainissement et de Salubrité Publique",
+    "selected_tax_type_id": "taxe_odp",
+    "montant": 500,
+    "mode_paiement": "Espèces",
+    "date_paiement": "2026-12-14T00:00:00Z",
+    "periode_fiscale": "2026",
+    "device_id": "82ef1b95-a5a9-460d-adc9-14b6e620fcd5",
+    "agent_id": "@user"
+  },
+  "lost_response_household_uuid": "feb7349a-63cc-4f00-b8ed-33299775c88c"
+}
