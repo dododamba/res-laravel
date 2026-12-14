@@ -39,4 +39,15 @@ class TaxePolicy
     {
         return self::isAdministrator($user);
     }
+
+    /**
+     * [BE-019 / DEC-044 / DEC-047] Action de masse « créer les créances de l'exercice » :
+     * capacité distincte de `create` (création d'une taxe du catalogue) pour pouvoir faire évoluer
+     * l'une sans l'autre (ex. rôle fiscal dédié après DEC-013). Règle actuelle : administrateurs
+     * (ROLE_ADMIN, ROLE_SUPER_ADMIN), slug exact (SEC-020).
+     */
+    public function assessFiscalYear(User $user): bool
+    {
+        return self::isAdministrator($user);
+    }
 }
