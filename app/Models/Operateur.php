@@ -24,7 +24,9 @@ class Operateur extends Model implements HasMedia
      * (ils sont posés explicitement par les contrôleurs et le workflow). « statut » reste
      * assignable car la synchronisation mobile (SyncApiController) le fixe via fill().
      */
-    protected $guarded = ['enqueteur_id', 'validateur_id', 'deleted_at'];
+    protected $guarded = ['enqueteur_id', 'validateur_id', 'deleted_at',
+        // DB-004 : suivi de sync tenu par le serveur, jamais repris du corps envoyé par le mobile.
+        'version', 'synced_at', 'sync_hash'];
 
     protected $casts = [
         'statut' => OperateurStatut::class,
@@ -38,6 +40,9 @@ class Operateur extends Model implements HasMedia
         'effectif_total' => 'integer',
         'effectif_permanents' => 'integer',
         'effectif_temporaires' => 'integer',
+        'version' => 'integer',
+        'client_updated_at' => 'datetime',
+        'synced_at' => 'datetime',
     ];
 
     public function registerMediaCollections(): void

@@ -21,7 +21,9 @@ class Recensement extends Model
      * (ils sont posés explicitement par les contrôleurs et le workflow). « statut » reste
      * assignable car la synchronisation mobile (SyncApiController) le fixe via fill().
      */
-    protected $guarded = ['enqueteur_id', 'controleur_id', 'validateur_id', 'deleted_at'];
+    protected $guarded = ['enqueteur_id', 'controleur_id', 'validateur_id', 'deleted_at',
+        // DB-004 : suivi de sync tenu par le serveur, jamais repris du corps envoyé par le mobile.
+        'version', 'synced_at', 'sync_hash'];
 
     /**
      * Surchage de fill() pour mapper automatiquement les clés camelCase de l'API mobile vers le snake_case SQL.
@@ -58,6 +60,9 @@ class Recensement extends Model
         'gps_latitude' => 'float',
         'gps_longitude' => 'float',
         'gps_precision' => 'float',
+        'version' => 'integer',
+        'client_updated_at' => 'datetime',
+        'synced_at' => 'datetime',
     ];
 
     /**

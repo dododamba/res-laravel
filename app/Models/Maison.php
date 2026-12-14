@@ -55,6 +55,9 @@ class Maison extends Model implements HasMedia
         'validateur_id',
         'proprietaire_nom',
         'proprietaire_telephone',
+        // DB-004 (version, synced_at, sync_hash : tenus par le serveur, non assignables en masse)
+        'client_updated_at',
+        'device_id',
     ];
 
     protected $casts = [
@@ -71,6 +74,9 @@ class Maison extends Model implements HasMedia
         'gps_altitude' => 'float',
         'gps_precision' => 'float',
         'gps_date_capture' => 'datetime',
+        'version' => 'integer',
+        'client_updated_at' => 'datetime',
+        'synced_at' => 'datetime',
     ];
 
     protected static function booted()

@@ -16,10 +16,17 @@ class HistoriqueMaison extends Model
         'action',
         'details',
         'user_identifier',
+        // DB-004 / DEC-010 : historisation d'une resoumission terrain
+        'statut_precedent',
+        'statut_nouveau',
+        'source',
+        'validateur_precedent_id',
+        'date_validation_precedente',
     ];
 
     protected $casts = [
         'details' => 'array',
+        'date_validation_precedente' => 'datetime',
     ];
 
     protected static function booted()
