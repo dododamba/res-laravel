@@ -22,10 +22,15 @@ class MobileTaxCollectionTest extends TestCase
     use RefreshDatabase;
 
     protected User $user;
+
     protected Agent $agent;
+
     protected Quartier $quartier;
+
     protected Operateur $operateur;
+
     protected Taxe $taxe;
+
     protected TaxeOperateur $taxeOp;
 
     protected function setUp(): void
@@ -279,8 +284,14 @@ class MobileTaxCollectionTest extends TestCase
         $this->assertEquals(50000, $this->taxeOp->montant_paye);
     }
 
-    /** @test */
-    public function payment_without_preassigned_taxe_operateur_id_auto_assigns_tax_and_succeeds()
+    /**
+     * QA-007 / BE-002 (contrat gelé §3.9) : remplace l'ancien test « ..._auto_assigns_tax_and_succeeds », qui
+     * affirmait l'auto-affectation d'une taxe au paiement (201). Le même corps (créance non désignée :
+     * `taxe_operateur_id = 0`, taxe donnée par son code) doit être refusé, sans rien écrire.
+     *
+     * @test
+     */
+    public function payment_without_exact_assessment_is_rejected_422_and_creates_no_assessment_nor_payment()
     {
         $newTaxe = Taxe::create([
             'id' => (string) Str::uuid(),
@@ -306,16 +317,21 @@ class MobileTaxCollectionTest extends TestCase
         $response = $this->actingAs($this->user, 'sanctum')
             ->postJson('/api/v1/tax-payments', $payload);
 
-        $response->assertStatus(201)
-            ->assertJsonPath('success', true);
+        $response->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('code', 'validation_failed')
+            ->assertJsonStructure(['errors' => ['taxe_operateur_id']]);
 
-        // Vérifier que la taxe a été automatiquement attribuée à l'opérateur
-        $createdTaxeOp = TaxeOperateur::where('operateur_id', $this->operateur->id)
-            ->where('taxe_id', $newTaxe->id)
-            ->first();
+        // Aucune créance créée (ni pour la taxe citée par son code, ni aucune autre), supprimées comprises.
+        $this->assertSame(0, TaxeOperateur::withTrashed()->where('taxe_id', $newTaxe->id)->count());
+        $this->assertSame(1, TaxeOperateur::withTrashed()->count());
 
-        $this->assertNotNull($createdTaxeOp);
-        $this->assertEquals(15000, $createdTaxeOp->montant_paye);
-        $this->assertEquals(TaxeStatut::SOLDE, $createdTaxeOp->statut);
+        // Aucun paiement enregistré, et la seule créance existante de l'opérateur n'a pas été imputée.
+        $this->assertSame(0, PaiementTaxe::withTrashed()->count());
+        $this->assertSame(0, PaiementTaxe::withTrashed()->where('uuid', $payload['uuid'])->count());
+        $this->taxeOp->refresh();
+        $this->assertEquals(0, $this->taxeOp->montant_paye);
+        $this->assertEquals(100000, $this->taxeOp->reste_a_payer);
+        $this->assertEquals(TaxeStatut::A_PAYER, $this->taxeOp->statut);
     }
 }
