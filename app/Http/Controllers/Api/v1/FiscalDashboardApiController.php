@@ -7,6 +7,7 @@ use App\Models\Exoneration;
 use App\Models\Operateur;
 use App\Models\PaiementTaxe;
 use App\Models\TaxeOperateur;
+use App\Services\AgentScopeService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,25 +20,29 @@ class FiscalDashboardApiController extends Controller
     {
         $annee = $request->input('annee', date('Y'));
 
-        $montantAttendu = (float) TaxeOperateur::where('annee_fiscale', $annee)->sum('montant_attendu');
-        $montantEncaisse = (float) TaxeOperateur::where('annee_fiscale', $annee)->sum('montant_paye');
-        $montantRestant = (float) TaxeOperateur::where('annee_fiscale', $annee)->sum('reste_a_payer');
+        // SEC-006 : tous les totaux sont restreints au périmètre de l'appelant (admins : commune entière).
+        $scope = app(AgentScopeService::class);
+        $scoped = fn (string $model) => $scope->applyScope($model::query(), $model);
+
+        $montantAttendu = (float) $scoped(TaxeOperateur::class)->where('annee_fiscale', $annee)->sum('montant_attendu');
+        $montantEncaisse = (float) $scoped(TaxeOperateur::class)->where('annee_fiscale', $annee)->sum('montant_paye');
+        $montantRestant = (float) $scoped(TaxeOperateur::class)->where('annee_fiscale', $annee)->sum('reste_a_payer');
         $tauxRecouvrement = $montantAttendu > 0 ? round(($montantEncaisse / $montantAttendu) * 100, 2) : 100.0;
 
-        $totalOperateurs = Operateur::count();
-        $operateursAJour = Operateur::whereHas('taxesAffectees', function ($q) use ($annee) {
+        $totalOperateurs = $scoped(Operateur::class)->count();
+        $operateursAJour = $scoped(Operateur::class)->whereHas('taxesAffectees', function ($q) use ($annee) {
             $q->where('annee_fiscale', $annee);
         })->whereDoesntHave('taxesAffectees', function ($q) use ($annee) {
             $q->where('annee_fiscale', $annee)->where('reste_a_payer', '>', 0);
         })->count();
 
-        $operateursEnRetard = Operateur::whereHas('taxesAffectees', function ($q) use ($annee) {
+        $operateursEnRetard = $scoped(Operateur::class)->whereHas('taxesAffectees', function ($q) use ($annee) {
             $q->where('annee_fiscale', $annee)->where('statut', 'En retard');
         })->count();
 
-        $paiementsAujourdhui = (float) PaiementTaxe::whereDate('date_paiement', today())->sum('montant');
-        $paiementsCeMois = (float) PaiementTaxe::whereYear('date_paiement', $annee)->whereMonth('date_paiement', now()->month)->sum('montant');
-        $totalExonerations = (float) Exoneration::whereYear('date_exoneration', $annee)->sum('montant_exonere');
+        $paiementsAujourdhui = (float) $scoped(PaiementTaxe::class)->whereDate('date_paiement', today())->sum('montant');
+        $paiementsCeMois = (float) $scoped(PaiementTaxe::class)->whereYear('date_paiement', $annee)->whereMonth('date_paiement', now()->month)->sum('montant');
+        $totalExonerations = (float) $scoped(Exoneration::class)->whereYear('date_exoneration', $annee)->sum('montant_exonere');
 
         return $this->buildResponse(
             success: true,

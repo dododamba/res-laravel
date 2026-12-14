@@ -12,6 +12,8 @@ use App\Models\Maison;
 use App\Models\Operateur;
 use App\Models\TaxeOperateur;
 use App\Models\PaiementTaxe;
+use App\Models\Exoneration;
+use App\Models\Recouvrement;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -270,6 +272,18 @@ class AgentScopeService
                 });
 
             case PaiementTaxe::class:
+                return $query->whereHas('taxeOperateur.operateur', function ($opQ) use ($quartierIds, $carreIds) {
+                    if (!empty($quartierIds)) {
+                        $opQ->whereIn('quartier_id', $quartierIds);
+                    }
+                    if (!empty($carreIds)) {
+                        $opQ->orWhereIn('carre_id', $carreIds);
+                    }
+                });
+
+            // SEC-006 : exonérations et relances de recouvrement cloisonnées par l'opérateur de la créance.
+            case Exoneration::class:
+            case Recouvrement::class:
                 return $query->whereHas('taxeOperateur.operateur', function ($opQ) use ($quartierIds, $carreIds) {
                     if (!empty($quartierIds)) {
                         $opQ->whereIn('quartier_id', $quartierIds);

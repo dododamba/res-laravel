@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\v1;
 use App\Http\Controllers\Controller;
 use App\Models\Exoneration;
 use App\Models\TaxeOperateur;
+use App\Services\AgentScopeService;
 use App\Services\TaxCalculationService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -26,6 +27,7 @@ class ExonerationApiController extends Controller
         Gate::authorize('viewAny', Exoneration::class);
 
         $query = Exoneration::with(['taxeOperateur.taxe', 'taxeOperateur.operateur'])->latest('date_exoneration');
+        app(AgentScopeService::class)->applyScope($query, Exoneration::class); // SEC-006 : périmètre (admins : tout)
         $exonerations = $query->paginate($request->input('per_page', 20));
 
         return $this->buildResponse(true, 'Liste des exonérations.', $exonerations);

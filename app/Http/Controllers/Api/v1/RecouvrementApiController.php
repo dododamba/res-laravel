@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\v1;
 
 use App\Http\Controllers\Controller;
 use App\Models\Recouvrement;
+use App\Services\AgentScopeService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,6 +17,7 @@ class RecouvrementApiController extends Controller
     public function index(Request $request): JsonResponse
     {
         $query = Recouvrement::with(['taxeOperateur.taxe', 'taxeOperateur.operateur', 'agent.personne'])->latest('date_relance');
+        app(AgentScopeService::class)->applyScope($query, Recouvrement::class); // SEC-006 : périmètre (admins : tout)
         $recouvrements = $query->paginate($request->input('per_page', 20));
 
         return $this->buildResponse(true, 'Liste des recouvrements.', $recouvrements);

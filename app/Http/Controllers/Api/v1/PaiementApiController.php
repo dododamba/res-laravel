@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\v1;
 
 use App\Http\Controllers\Controller;
 use App\Models\PaiementTaxe;
+use App\Services\AgentScopeService;
 use App\Services\PaymentProcessingService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -22,6 +23,7 @@ class PaiementApiController extends Controller
         $query = PaiementTaxe::query()
             ->with(['taxeOperateur.taxe', 'taxeOperateur.operateur', 'agent.personne'])
             ->latest('date_paiement');
+        app(AgentScopeService::class)->applyScope($query, PaiementTaxe::class); // SEC-006 : périmètre (admins : tout)
 
         if ($request->filled('q')) {
             $search = $request->input('q');
