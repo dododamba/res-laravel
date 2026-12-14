@@ -40,6 +40,9 @@ use Illuminate\Validation\ValidationException;
  * - [SYNC-004 / DB-004 / DEC-010] Fiche existante contrôlée/validée/rejetée : la version terrain la
  *   remplace, statut « soumis », décision précédente historisée (ResubmissionHistorian),
  *   `previous_status` renseigné. L'enquêteur n'est jamais réattribué. `version` +1 à chaque écriture.
+ * - [SYNC-005] Rejeu idempotent : même uuid + même contenu (empreinte `sync_hash`) → même résultat, aucune
+ *   écriture ; média identique jamais ré-attaché ; `nom_recensement` stable ; fiche archivée côté serveur
+ *   ou uuid d'une fiche d'un autre type → `conflict` / `uuid_collision` explicite (plus d'échec SQL permanent).
  */
 class SyncPushService
 {
@@ -180,6 +183,28 @@ class SyncPushService
             ));
         }
 
+        // 1 bis. SYNC-005 : identifiant déjà pris (fiche archivée, autre type) et rejeu idempotent.
+        $existing = $modelClass::query()->withoutGlobalScopes()->whereKey($uuid)->first();
+        if ($existing !== null && method_exists($existing, 'trashed') && $existing->trashed()) {
+            throw new SyncRecordOutcome(SyncRecordResult::conflict($type, $uuid, 'uuid_collision',
+                'Cette fiche a été archivée sur le serveur : elle ne peut plus être modifiée depuis le terrain. '
+                .'Contactez votre superviseur.'));
+        }
+        foreach (self::TYPES as $otherType => $def) {
+            if ($otherType !== $type && $def['model']::query()->withoutGlobalScopes()->whereKey($uuid)->exists()) {
+                throw new SyncRecordOutcome(SyncRecordResult::conflict($type, $uuid, 'uuid_collision',
+                    'Cet identifiant est déjà utilisé par une autre fiche sur le serveur.'));
+            }
+        }
+
+        $hash = $this->contentHash($raw);
+        if ($existing !== null && hash_equals((string) $existing->getAttribute('sync_hash'), $hash)) {
+            // Même uuid, même contenu : aucune écriture, aucun historique, aucun média ré-attaché.
+            $missing = (array) ($existing->getAttribute('champs_manquants') ?? []);
+
+            return $this->storedResult($type, $uuid, $existing, $missing, null, 'Fiche déjà enregistrée (renvoi identique).');
+        }
+
         // 2. Normalisation SANS valeur inventée (BE-001 / DEC-019 / BE-022 : référentiels par id exact).
         $normalized = match ($type) {
             'menage' => $this->completeness->normalizeRecensement($raw),
@@ -244,6 +269,7 @@ class SyncPushService
         // DB-004 : suivi de synchronisation tenu par le serveur.
         $record->setAttribute('version', $isNew ? 1 : ((int) $record->getAttribute('version')) + 1);
         $record->setAttribute('synced_at', now());
+        $record->setAttribute('sync_hash', $hash);
         $record->setAttribute('client_updated_at', $this->clientDate($raw));
         $record->setAttribute('device_id', $this->scalar($raw, ['device_id', 'deviceId']) !== null
             ? Str::limit($this->scalar($raw, ['device_id', 'deviceId']), 100, '') : $record->getAttribute('device_id'));
@@ -356,6 +382,31 @@ class SyncPushService
         }
     }
 
+    /** Clés de suivi local du mobile, sans valeur métier : exclues de l'empreinte de rejeu. */
+    private const VOLATILE_KEYS = ['status', 'syncStatus', 'sync_status', 'lastError', 'attempts'];
+
+    /**
+     * Empreinte SHA-256 du contenu reçu (clés triées récursivement) : même contenu = même empreinte,
+     * quel que soit l'ordre des clés JSON.
+     */
+    private function contentHash(array $raw): string
+    {
+        $canon = function (mixed $v) use (&$canon): mixed {
+            if (! is_array($v)) {
+                return $v;
+            }
+            if (! array_is_list($v)) {
+                ksort($v);
+            }
+
+            return array_map($canon, $v);
+        };
+
+        $data = array_diff_key($raw, array_flip(self::VOLATILE_KEYS));
+
+        return hash('sha256', json_encode($canon($data), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION));
+    }
+
     private function statusValue(mixed $statut): ?string
     {
         return $statut instanceof \BackedEnum ? (string) $statut->value : ($statut === null ? null : (string) $statut);
@@ -408,10 +459,15 @@ class SyncPushService
             if ($decoded === false) {
                 return;
             }
+            // SYNC-005 : un même fichier n'est jamais attaché deux fois à la même fiche.
+            $mediaHash = hash('sha256', $decoded);
+            if ($maison->media()->get()->contains(fn ($m) => $m->getCustomProperty('sync_hash') === $mediaHash)) {
+                return;
+            }
             $tmp = sys_get_temp_dir().'/'.Str::uuid().'.'.$ext;
             file_put_contents($tmp, $decoded);
             $type = $doc['type'] ?? 'facade';
-            $maison->addMedia($tmp)->toMediaCollection(in_array($type, ['foncier', 'cadastre'], true) ? 'documents_cadastre' : 'photos_habitation');
+            $maison->addMedia($tmp)->withCustomProperties(['sync_hash' => $mediaHash])->toMediaCollection(in_array($type, ['foncier', 'cadastre'], true) ? 'documents_cadastre' : 'photos_habitation');
         } catch (\Throwable $e) {
             Log::warning('Erreur lors de l\'attachement du média base64: '.$e->getMessage());
         }
