@@ -312,14 +312,21 @@ class ProfileAndAuditTest extends TestCase
     }
 
     /**
-     * Test: Mobile global stats (/api/v1/global-stats) returns correct keys.
+     * Test: Mobile global stats returns correct keys (QA-002).
+     * Route utilisée par le mobile : /api/v1/statistics/global (même méthode de contrôleur que la
+     * route legacy /api/v1/global-stats, désormais réservée aux administrateurs : 403 pour l'enquêteur).
      */
     public function test_api_global_stats_mobile(): void
     {
         $token = $this->enqueteurUser->createToken('test-token')->plainTextToken;
 
+        $this->withHeader('Authorization', 'Bearer ' . $token)
+            ->getJson('/api/v1/global-stats')
+            ->assertStatus(403)
+            ->assertJsonPath('code', 'forbidden');
+
         $response = $this->withHeader('Authorization', 'Bearer ' . $token)
-                         ->getJson('/api/v1/global-stats');
+                         ->getJson('/api/v1/statistics/global');
 
         $response->assertStatus(200);
         $response->assertJsonPath('status', 'success');

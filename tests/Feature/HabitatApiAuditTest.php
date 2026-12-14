@@ -136,7 +136,9 @@ class HabitatApiAuditTest extends TestCase
     }
 
     /**
-     * Test 1: Création directe via POST /api/v1/maisons avec numéro de porte string et champs étendus.
+     * Test 1: Création d'une habitation par l'enquêteur via la route réellement utilisée par le mobile
+     * (POST /api/v1/sync, clé `maisons`) avec numéro de porte string, champs étendus et photo base64 — QA-002.
+     * La route legacy POST /api/v1/maisons est réservée aux administrateurs (SEC-003/DEC-012) : 403 vérifié.
      */
     public function test_creation_maison_api_avec_numero_porte_string_et_champs_etendus(): void
     {
@@ -167,7 +169,73 @@ class HabitatApiAuditTest extends TestCase
             ]
         ];
 
+        // La route legacy est refusée à l'enquêteur et n'écrit rien.
+        $this->actingAs($this->enqueteurUser, 'sanctum')
+            ->postJson('/api/v1/maisons', $payload)
+            ->assertStatus(403)
+            ->assertJsonPath('code', 'forbidden');
+        $this->assertDatabaseMissing('maisons', ['id' => $payload['uuid']]);
+
         $response = $this->actingAs($this->enqueteurUser, 'sanctum')
+                         ->postJson('/api/v1/sync', ['maisons' => [$payload]]);
+
+        $response->assertStatus(200);
+        $response->assertJsonPath('success', true);
+        $response->assertJsonPath('data.maisons.0', $payload['uuid']);
+
+        $this->assertDatabaseHas('maisons', [
+            'id' => $payload['uuid'],
+            'numero_porte' => 'PORTE-104-B',
+            'adresse' => 'Avenue du 15 Août',
+            'annee_construction' => 2015,
+            'nombre_pieces' => 5,
+            'nombre_etages' => 1,
+            'materiau_murs' => 'Ciment / Parpaing',
+            'carre_id' => $this->carre->id,
+            'statut' => MaisonStatut::SOUMIS->value
+        ]);
+
+        $maison = Maison::find($payload['uuid']);
+        $this->assertNotNull($maison);
+        $this->assertEquals(1, $maison->getMedia('photos_habitation')->count());
+        $this->assertEquals($this->enqueteurAgent->id, $maison->enqueteur_id);
+        $this->assertEquals($this->typeBatiment->id, $maison->type_construction_id);
+    }
+
+    /**
+     * Test 1 bis: la route legacy POST /api/v1/maisons reste fonctionnelle pour un administrateur
+     * (numéro de porte string, champs étendus, photo) — couverture du contrôleur legacy conservée.
+     */
+    public function test_creation_maison_route_legacy_par_administrateur(): void
+    {
+        $payload = [
+            'uuid' => (string) Str::uuid(),
+            'numeroPorte' => 'PORTE-104-B',
+            'adresse' => 'Avenue du 15 Août',
+            'carre_id' => $this->carre->id,
+            'typeHabitation' => $this->typeBatiment->id,
+            'anneeConstruction' => 2015,
+            'nombrePieces' => 5,
+            'nombreEtages' => 1,
+            'materiauMurs' => 'Ciment / Parpaing',
+            'materiauToiture' => 'Zinc / Tôle ondulée',
+            'gpsLatitude' => -4.325,
+            'gpsLongitude' => 15.312,
+            'gpsAltitude' => 280,
+            'gpsPrecision' => 4,
+            'gpsDateCapture' => now()->toIso8601String(),
+            'proprietaire_nom' => 'Paul Nguesso',
+            'proprietaire_telephone' => '066554433',
+            'documents' => [
+                [
+                    'type' => 'facade',
+                    'label' => 'Photo Façade',
+                    'preview' => 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+                ]
+            ]
+        ];
+
+        $response = $this->actingAs($this->admin, 'sanctum')
                          ->postJson('/api/v1/maisons', $payload);
 
         $response->assertStatus(201);

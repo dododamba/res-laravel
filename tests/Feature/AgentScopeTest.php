@@ -129,43 +129,69 @@ class AgentScopeTest extends TestCase
     }
 
     /**
-     * Test 1 : Un agent peut créer un recensement dans son quartier affecté (Quartier A).
+     * Test 1 : Un agent peut enregistrer un ménage dans son quartier affecté (Quartier A)
+     * via la route réellement utilisée par le mobile (POST /api/v1/sync) — QA-002.
+     * La route legacy POST /api/v1/recensements est réservée aux administrateurs (SEC-003/DEC-012).
      */
     public function test_agent_can_create_recensement_in_authorized_quartier(): void
     {
-        $payload = [
+        $id = (string) \Illuminate\Support\Str::uuid();
+        $payload = ['recensements' => [[
+            'uuid' => $id,
             'chefNom' => 'Abakar',
             'chefPrenom' => 'Hassan',
             'chefSexe' => 'M',
             'chefAge' => 40,
-            'chefTelephone' => '661122334',
-            'quartier_id' => $this->quartierA->id,
-            'carre_id' => $this->carreA->id,
+            'telephonePrincipal' => '661122334',
+            'quartierId' => $this->quartierA->id,
+            'carreId' => $this->carreA->id,
             'numeroPorte' => '05',
             'adresse' => 'Avenue Nord 10',
-            'nombrePersonnes' => 2,
-            'nombreHommes' => 1,
-            'nombreFemmes' => 1,
-            'nombreEnfants' => 0,
-            'nombreJeunes' => 0,
-            'nombreHandicapes' => 0,
-            'instructionAucun' => 0,
-            'instructionPrimaire' => 1,
-            'instructionSecondaire' => 0,
-            'instructionSuperieur' => 0,
-            'priorites' => [$this->besoin->id]
-        ];
+            'hommes' => 1,
+            'femmes' => 1,
+            'chefInstruction' => 'Primaire',
+            'priorites' => [$this->besoin->id],
+        ]]];
 
-        $response = $this->actingAs($this->agentUser)
-            ->postJson(route('api.v1.recensements.create'), $payload);
+        $response = $this->actingAs($this->agentUser, 'sanctum')
+            ->postJson(route('api.v1.sync'), $payload);
 
-        $response->assertStatus(201);
-        $response->assertJsonPath('status', 'success');
-        $this->assertDatabaseHas('recensements', ['chef_nom' => 'Abakar']);
+        $response->assertStatus(200);
+        $response->assertJsonPath('success', true);
+        $response->assertJsonPath('data.recensements.0', $id);
+        $this->assertDatabaseHas('recensements', [
+            'id' => $id,
+            'chef_nom' => 'Abakar',
+            'quartier_id' => $this->quartierA->id,
+            'carre_id' => $this->carreA->id,
+            'enqueteur_id' => $this->agent->id,
+        ]);
     }
 
     /**
-     * Test 2 : Un agent est BLOQUÉ (403 Forbidden) s'il tente d'enregistrer un recensement hors zone (Quartier B).
+     * Test 1 bis : la route legacy de création reste refusée à l'enquêteur (403, SEC-003),
+     * même dans son quartier affecté, et n'écrit rien.
+     */
+    public function test_agent_gets_403_on_legacy_recensement_route_even_in_authorized_quartier(): void
+    {
+        $response = $this->actingAs($this->agentUser, 'sanctum')
+            ->postJson(route('api.v1.recensements.create'), [
+                'chefNom' => 'Abakar',
+                'quartier_id' => $this->quartierA->id,
+                'carre_id' => $this->carreA->id,
+            ]);
+
+        $response->assertStatus(403);
+        $response->assertJsonPath('code', 'forbidden');
+        $this->assertDatabaseMissing('recensements', ['chef_nom' => 'Abakar']);
+    }
+
+    /**
+     * Test 2 : Un agent est BLOQUÉ (403) s'il tente d'enregistrer un recensement hors zone (Quartier B)
+     * sur la route legacy. Depuis SEC-003, ce 403 vient du middleware admin.api (route réservée
+     * aux administrateurs) et non plus du contrôle de périmètre du contrôleur : l'assertion sur
+     * `code`/`message` le rend explicite. Le contrôle de périmètre sur POST /api/v1/sync relève
+     * de SEC-004 (OPEN) et n'est pas couvert ici.
      */
     public function test_agent_cannot_create_recensement_outside_authorized_scope(): void
     {
@@ -192,11 +218,14 @@ class AgentScopeTest extends TestCase
             'priorites' => [$this->besoin->id]
         ];
 
-        $response = $this->actingAs($this->agentUser)
+        $response = $this->actingAs($this->agentUser, 'sanctum')
             ->postJson(route('api.v1.recensements.create'), $payload);
 
         $response->assertStatus(403);
         $response->assertJsonPath('status', 'error');
+        $response->assertJsonPath('code', 'forbidden');
+        $response->assertJsonPath('message', 'Accès refusé. Réservé aux administrateurs.');
+        $this->assertDatabaseMissing('recensements', ['chef_nom' => 'Mahamat']);
     }
 
     /**
@@ -211,12 +240,14 @@ class AgentScopeTest extends TestCase
     }
 
     /**
-     * Test 4 : Les statistiques pour l'agent retournent uniquement son périmètre d'affectation.
+     * Test 4 : Les statistiques pour l'agent retournent uniquement son périmètre d'affectation,
+     * via la route utilisée par le mobile (GET /api/v1/statistics/quartiers) — QA-002.
+     * La route legacy /dashboard/statistics (même méthode de contrôleur) est refusée à l'agent (403).
      */
     public function test_statistics_api_returns_scoped_data_for_agent(): void
     {
-        $response = $this->actingAs($this->agentUser)
-            ->getJson(route('api.v1.mobile.dashboard.statistics'));
+        $response = $this->actingAs($this->agentUser, 'sanctum')
+            ->getJson(route('api.v1.mobile.statistics.quartiers'));
 
         $response->assertStatus(200);
         $response->assertJsonPath('status', 'success');
@@ -225,6 +256,27 @@ class AgentScopeTest extends TestCase
         $byQuartier = $response->json('data.byQuartier');
         $this->assertCount(1, $byQuartier);
         $this->assertEquals((string)$this->quartierA->id, $byQuartier[0]['quartier_id']);
+
+        $this->actingAs($this->agentUser, 'sanctum')
+            ->getJson(route('api.v1.mobile.dashboard.statistics'))
+            ->assertStatus(403)
+            ->assertJsonPath('code', 'forbidden');
+    }
+
+    /**
+     * Test 4 bis : le détail par carré d'un quartier hors périmètre est refusé à l'agent
+     * sur la route mobile (GET /api/v1/statistics/quartiers/{quartier}/carres).
+     */
+    public function test_carre_statistics_outside_scope_are_refused_for_agent(): void
+    {
+        // Témoin : le quartier affecté est accessible (le 403 ci-dessous vient donc du périmètre).
+        $this->actingAs($this->agentUser, 'sanctum')
+            ->getJson(route('api.v1.mobile.statistics.quartier.carres', ['quartier' => $this->quartierA->id]))
+            ->assertStatus(200);
+
+        $this->actingAs($this->agentUser, 'sanctum')
+            ->getJson(route('api.v1.mobile.statistics.quartier.carres', ['quartier' => $this->quartierB->id]))
+            ->assertStatus(403);
     }
 
     /**

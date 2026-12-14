@@ -77,7 +77,7 @@ class MobileTaxCollectionTest extends TestCase
             'agent_id' => $this->agent->id,
             'fonction_id' => $fonctionAgent->id,
             'quartier_id' => $this->quartier->id,
-            'statut' => 'Active',
+            'statut' => Affectation::STATUT_ACTIF, // BE-003 : valeur réellement écrite par l'application ('actif')
             'date_debut' => now()->subDays(5),
             'date_fin' => now()->addDays(30),
         ]);
