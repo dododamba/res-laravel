@@ -323,12 +323,9 @@ class TaxPaymentService
 
     /**
      * BE-041 / DEC-069 : période enregistrée du paiement (colonne `periode`, reprise dans l'audit).
-     * C'est l'exercice de la créance imputée ; une période transmise du même exercice (même année en
-     * tête : « 2025 », ou plus fine « 2025-T1 ») est conservée telle quelle ; une période d'une autre
-     * année → 422 validation_failed (errors.periode_fiscale), rien n'est écrit.
+     * C'est l'exercice de la créance imputée ; une période transmise n'est conservée que si elle
+     * appartient à cet exercice (même année en tête : « 2025 », ou plus fine « 2025-T1 »).
      * Créance sans exercice connu : comportement antérieur (période transmise, à défaut année du jour).
-     *
-     * @throws ValidationException
      */
     private function periodOfAssessment(array $data, TaxeOperateur $taxeOp): string
     {
@@ -340,17 +337,7 @@ class TaxPaymentService
             return $transmise !== '' ? $transmise : date('Y');
         }
 
-        if ($transmise === '') {
-            return (string) $exercice;
-        }
-
-        if ((int) $transmise !== $exercice) {
-            throw ValidationException::withMessages([
-                'periode_fiscale' => ['La période fiscale transmise ('.$transmise.') ne correspond pas à l\'exercice '.$exercice.' de la créance désignée.'],
-            ]);
-        }
-
-        return $transmise;
+        return $transmise !== '' && (int) $transmise === $exercice ? $transmise : (string) $exercice;
     }
 
     /**
