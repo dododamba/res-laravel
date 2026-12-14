@@ -11,12 +11,16 @@ use App\Models\AuditLog;
 use App\Models\Campagne;
 use App\Models\TaxeOperateur;
 use App\Models\Parameters\Quartier;
+use App\Services\AgentScopeService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 
 class DashboardController extends Controller
 {
+    /** Génération courante du cache des statistiques (incrémentée par purgeCache). */
+    private const STATS_GENERATION_KEY = 'dashboard.stats.generation';
+
     /**
      * Affiche le tableau de bord d'administration global de recensement.
      */
@@ -24,7 +28,9 @@ class DashboardController extends Controller
     {
         // On met en cache les statistiques complexes pendant 15 minutes (900 secondes)
         // afin de garantir des temps de chargement ultra-rapides sous Metronic.
-        $stats = Cache::remember('dashboard.stats', 900, function () {
+        // BE-010 : les requêtes ci-dessous sont filtrées par le périmètre de l'utilisateur
+        // (UserRecordFilterScope) : la clé de cache doit donc dépendre de ce périmètre.
+        $stats = Cache::remember($this->statsCacheKey(), 900, function () {
             
             // 1. Agrégations de données démographiques complexes déportées côté SQL
             $menagesAgreges = Recensement::query()
@@ -153,10 +159,38 @@ class DashboardController extends Controller
      */
     public function purgeCache()
     {
-        Cache::forget('dashboard.stats');
+        // BE-010 : une clé par périmètre ; on invalide toutes les clés en changeant de génération.
+        Cache::forever(self::STATS_GENERATION_KEY, (int) Cache::get(self::STATS_GENERATION_KEY, 0) + 1);
 
         return redirect()
             ->route('dashboard')
             ->with('success', 'Le cache des statistiques du tableau de bord a été purgé avec succès.');
+    }
+
+    /**
+     * Clé de cache des statistiques du tableau de bord, propre au périmètre de l'utilisateur
+     * connecté : « global » pour un administrateur (aucun filtre), sinon empreinte des
+     * quartiers et carrés autorisés (deux agents de même zone partagent le même cache).
+     */
+    private function statsCacheKey(): string
+    {
+        $scope = app(AgentScopeService::class);
+        $user = Auth::user();
+        $prefix = 'dashboard.stats.g'.(int) Cache::get(self::STATS_GENERATION_KEY, 0);
+
+        if (! $user) {
+            return $prefix.'.guest';
+        }
+
+        if ($scope->isAdmin($user)) {
+            return $prefix.'.global';
+        }
+
+        $quartiers = $scope->getAuthorizedQuartierIds($user) ?? [];
+        $carres = $scope->getAuthorizedCarreIds($user) ?? [];
+        sort($quartiers);
+        sort($carres);
+
+        return $prefix.'.scope.'.sha1(json_encode(['q' => array_values($quartiers), 'c' => array_values($carres)]));
     }
 }
