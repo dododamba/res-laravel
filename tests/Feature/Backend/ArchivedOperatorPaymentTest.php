@@ -172,4 +172,32 @@ class ArchivedOperatorPaymentTest extends TestCase
         $this->assertSame(3, TaxeOperateur::withTrashed()->count(), 'aucune créance créée ni restaurée');
         $this->assertTrue($supprimee->fresh()->trashed());
     }
+
+    /**
+     * Même vérification avec le filtre de périmètre du modèle Operateur ACTIF, comme sous HTTP réel
+     * (UserRecordFilterScope est neutralisé « en console », donc dans phpunit par défaut).
+     */
+    public function test_avec_le_filtre_de_perimetre_actif_comme_en_http_reel(): void
+    {
+        (fn () => $this->isRunningInConsole = false)->call($this->app);
+
+        try {
+            foreach ($this->designations() as $cas => $champs) {
+                $res = $this->payer($this->paiement($champs + ['montant' => 1000]), $this->agentA);
+                $this->assertSame(201, $res->status(), "agent de la zone, $cas → ".$res->getContent());
+            }
+            $avant = $this->etat();
+            foreach ($this->designations() as $cas => $champs) {
+                $res = $this->payer($this->paiement($champs), $this->agentB);
+                // Hors zone : jamais accepté. Par créance → 403 ; par opérateur + taxe, le filtre du modèle masque
+                // l'opérateur → 422 « introuvable », identique à un opérateur inexistant (comportement antérieur).
+                $this->assertSame(isset($champs['taxe_operateur_id']) ? 403 : 422, $res->status(), "hors zone, $cas → ".$res->getContent());
+            }
+            $this->assertSame($avant, $this->etat(), 'rien écrit hors zone');
+        } finally {
+            (fn () => $this->isRunningInConsole = true)->call($this->app);
+        }
+
+        $this->assertSame(5000.0, (float) $this->arriere->fresh()->montant_paye);
+    }
 }
