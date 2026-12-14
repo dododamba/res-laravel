@@ -2,23 +2,41 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
-use App\Models\Role;
-use App\Models\Personne;
+use App\Enums\AgentStatut;
 use App\Models\Agent;
 use App\Models\Parameters\Fonction;
-use App\Enums\AgentStatut;
+use App\Models\Personne;
+use App\Models\Role;
+use App\Models\User;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
 class UserSeeder extends Seeder
 {
     /**
+     * [OPS-009] Environnements où les comptes de démonstration (mot de passe
+     * connu, publié dans le dépôt) peuvent être créés. Partout ailleurs
+     * (production, staging, préproduction...) le seeder ne crée AUCUN compte.
+     * Le compte administrateur initial d'un environnement réel doit être créé
+     * par une procédure dédiée avec un mot de passe saisi (hors de ce seeder).
+     */
+    public const ALLOWED_ENVIRONMENTS = ['local', 'testing'];
+
+    /**
      * Exécute le peuplement des comptes utilisateurs de tests d'authentification.
      */
     public function run(): void
     {
+        if (! app()->environment(self::ALLOWED_ENVIRONMENTS)) {
+            $this->command?->warn(sprintf(
+                'UserSeeder ignoré : comptes de démonstration interdits en environnement "%s" (autorisés : %s). Aucun compte créé.',
+                app()->environment(),
+                implode(', ', self::ALLOWED_ENVIRONMENTS)
+            ));
+
+            return;
+        }
+
         // 1. Récupération des rôles système créés par le RoleAndPermissionSeeder
         $roleSuperAdmin = Role::where('slug', 'ROLE_SUPER_ADMIN')->first();
         $roleAdmin = Role::where('slug', 'ROLE_ADMIN')->first();
@@ -67,7 +85,7 @@ class UserSeeder extends Seeder
         $emailRecenseur = 'recenseur@recensement.gov';
         $userRecenseur = User::where('email', $emailRecenseur)->first();
 
-        if (!$userRecenseur) {
+        if (! $userRecenseur) {
             // a. Fiche d'identité civile
             $personne = Personne::create([
                 'id' => (string) Str::uuid(),
@@ -75,7 +93,7 @@ class UserSeeder extends Seeder
                 'nom' => 'Recenseur',
                 'email' => $emailRecenseur,
                 'telephone' => '0612345678',
-                'role' => 'user'
+                'role' => 'user',
             ]);
 
             // b. Fiche utilisateur d'accès d'authentification
@@ -87,7 +105,7 @@ class UserSeeder extends Seeder
                 'telephone' => '0612345678',
                 'is_verified' => true,
                 'is_active' => true,
-                'status' => 'active'
+                'status' => 'active',
             ]);
             if ($roleEnqueteur) {
                 $userRecenseur->roles()->syncWithoutDetaching([$roleEnqueteur->id]);

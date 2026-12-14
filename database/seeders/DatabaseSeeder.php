@@ -18,7 +18,8 @@ class DatabaseSeeder extends Seeder
             // 2. Initialisation des paramètres métiers et géographiques initiaux
             ParameterSeeder::class,
 
-            // 3. Initialisation des utilisateurs d'administration et d'enquêtes terrain
+            // 3. Comptes de démonstration (mot de passe connu) : créés UNIQUEMENT en
+            //    environnement local/testing ; ignorés ailleurs (garde dans UserSeeder, OPS-009).
             UserSeeder::class,
 
             // 4. Initialisation du tableau officiel des taxes municipales
