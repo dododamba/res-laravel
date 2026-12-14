@@ -65,8 +65,10 @@ Le projet est configuré pour supporter le framework de tests moderne **Pest** (
 
 Pour exécuter la validation de cohérence démographique et d'APIs de collecte, lancez :
 ```bash
+touch storage/testing.sqlite   # première fois uniquement : base SQLite de test (non versionnée)
 php artisan test
 ```
+La suite utilise `storage/testing.sqlite` (voir `phpunit.xml`), jamais la base de `.env`. Ce fichier n'est plus versionné (OPS-013) : sur un clone neuf, il doit exister (vide) avant le premier `php artisan test`, sinon toutes les suites de base échouent avec « Database file … does not exist ».
 
 ---
 
