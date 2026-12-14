@@ -265,11 +265,14 @@ class SurveyApiController extends Controller
             $op->enqueteur_id = auth()->user()->agent->id;
         }
 
-        $op->save();
+        // BE-018 : opérateur et créances fiscales dans une seule transaction (plus d'opérateur sans ses taxes).
+        DB::transaction(function () use ($op) {
+            $op->save();
 
-        if ($op->categorie_id) {
-            $this->assignmentService->autoAssignTaxesForOperateur($op);
-        }
+            if ($op->categorie_id) {
+                $this->assignmentService->autoAssignTaxesForOperateur($op);
+            }
+        });
 
         return $this->buildResponse(
             success: true,

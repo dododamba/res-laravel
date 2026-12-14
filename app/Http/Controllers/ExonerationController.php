@@ -6,6 +6,7 @@ use App\Models\Exoneration;
 use App\Models\TaxeOperateur;
 use App\Services\TaxCalculationService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class ExonerationController extends Controller
@@ -61,20 +62,25 @@ class ExonerationController extends Controller
             $docPath = $request->file('document')->store('exonerations', 'public');
         }
 
-        $exoneration = Exoneration::create([
-            'id' => $uuid,
-            'uuid' => $uuid,
-            'taxe_operateur_id' => $taxeOp->id,
-            'motif' => $request->input('motif'),
-            'autorite' => $request->input('autorite'),
-            'document' => $docPath,
-            'date_exoneration' => $request->input('date_exoneration'),
-            'montant_exonere' => $request->input('montant_exonere'),
-            'user_id' => auth()->id(),
-        ]);
+        // BE-018 : exonération et recalcul du solde de la créance dans une seule transaction.
+        $exoneration = DB::transaction(function () use ($uuid, $taxeOp, $request, $docPath) {
+            $exoneration = Exoneration::create([
+                'id' => $uuid,
+                'uuid' => $uuid,
+                'taxe_operateur_id' => $taxeOp->id,
+                'motif' => $request->input('motif'),
+                'autorite' => $request->input('autorite'),
+                'document' => $docPath,
+                'date_exoneration' => $request->input('date_exoneration'),
+                'montant_exonere' => $request->input('montant_exonere'),
+                'user_id' => auth()->id(),
+            ]);
 
-        // Recalcul automatique du statut et du solde restant
-        $this->calculationService->updateTaxeOperateurStatus($taxeOp);
+            // Recalcul automatique du statut et du solde restant
+            $this->calculationService->updateTaxeOperateurStatus($taxeOp);
+
+            return $exoneration;
+        });
 
         return redirect()
             ->route('exonerations.index')

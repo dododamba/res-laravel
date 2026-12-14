@@ -10,6 +10,7 @@ use App\Services\TaxCalculationService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 
@@ -48,19 +49,24 @@ class ExonerationApiController extends Controller
         $taxeOp = TaxeOperateur::findOrFail($validated['taxe_operateur_id']);
         $uuid = (string) Str::uuid();
 
-        $exoneration = Exoneration::create([
-            'id' => $uuid,
-            'uuid' => $uuid,
-            'taxe_operateur_id' => $taxeOp->id,
-            'motif' => $validated['motif'],
-            'autorite' => $validated['autorite'],
-            'date_exoneration' => $validated['date_exoneration'] ?? now(),
-            'montant_exonere' => $validated['montant_exonere'],
-            'user_id' => auth()->id(),
-            'agent_id' => auth()->user()?->agent?->id,
-        ]);
+        // BE-018 : exonération et recalcul du solde de la créance dans une seule transaction.
+        $exoneration = DB::transaction(function () use ($uuid, $taxeOp, $validated) {
+            $exoneration = Exoneration::create([
+                'id' => $uuid,
+                'uuid' => $uuid,
+                'taxe_operateur_id' => $taxeOp->id,
+                'motif' => $validated['motif'],
+                'autorite' => $validated['autorite'],
+                'date_exoneration' => $validated['date_exoneration'] ?? now(),
+                'montant_exonere' => $validated['montant_exonere'],
+                'user_id' => auth()->id(),
+                'agent_id' => auth()->user()?->agent?->id,
+            ]);
 
-        $this->calculationService->updateTaxeOperateurStatus($taxeOp);
+            $this->calculationService->updateTaxeOperateurStatus($taxeOp);
+
+            return $exoneration;
+        });
 
         // BE-024 : 201 était passé en 4e position ($errors) → HTTP 200 et errors=201.
         return $this->buildResponse(true, 'Exonération accordée avec succès.', $exoneration, statusCode: 201);

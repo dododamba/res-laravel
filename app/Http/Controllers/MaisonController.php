@@ -8,6 +8,7 @@ use App\Models\Parameters\Carre;
 use App\Services\Workflow\MaisonWorkflowService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 class MaisonController extends Controller
@@ -94,30 +95,33 @@ class MaisonController extends Controller
             $maison->enqueteur_id = auth()->user()->agent->id;
         }
 
-        $maison->save();
+        // BE-018 : fiche + médias + historique dans une seule transaction (plus de fiche sans historique).
+        DB::transaction(function () use ($request, $maison) {
+            $maison->save();
 
-        // Téléversement polymorphique de la photo d'habitation (Spatie Media Library)
-        if ($request->hasFile('photo')) {
-            $maison->addMediaFromRequest('photo')
-                ->toMediaCollection('photos_habitation');
-        }
+            // Téléversement polymorphique de la photo d'habitation (Spatie Media Library)
+            if ($request->hasFile('photo')) {
+                $maison->addMediaFromRequest('photo')
+                    ->toMediaCollection('photos_habitation');
+            }
 
-        // Téléversement du document de cadastre
-        if ($request->hasFile('document_cadastre')) {
-            $maison->addMediaFromRequest('document_cadastre')
-                ->toMediaCollection('documents_cadastre');
-        }
+            // Téléversement du document de cadastre
+            if ($request->hasFile('document_cadastre')) {
+                $maison->addMediaFromRequest('document_cadastre')
+                    ->toMediaCollection('documents_cadastre');
+            }
 
-        // Consignation automatique d'historique
-        $maison->historiques()->create([
-            'action' => 'creation',
-            'details' => [
-                'message' => 'Création initiale de la fiche d\'habitation sur l\'interface bureau',
-                'adresse' => $maison->adresse,
-                'porte' => $maison->numero_porte,
-            ],
-            'user_identifier' => auth()->user()->email,
-        ]);
+            // Consignation automatique d'historique
+            $maison->historiques()->create([
+                'action' => 'creation',
+                'details' => [
+                    'message' => 'Création initiale de la fiche d\'habitation sur l\'interface bureau',
+                    'adresse' => $maison->adresse,
+                    'porte' => $maison->numero_porte,
+                ],
+                'user_identifier' => auth()->user()->email,
+            ]);
+        });
 
         return redirect()
             ->route('maison.index')
@@ -170,8 +174,23 @@ class MaisonController extends Controller
             }
         }
 
-        // BE-014 : uniquement les champs validés.
-        $maison->update(Arr::except($data, self::FILE_FIELDS));
+        // BE-018 : mise à jour + historique dans une transaction. Les médias restent traités après
+        // validation de la transaction : leur suppression/écriture sur disque n'est pas annulable.
+        DB::transaction(function () use ($maison, $data, $changes) {
+            // BE-014 : uniquement les champs validés.
+            $maison->update(Arr::except($data, self::FILE_FIELDS));
+
+            if (! empty($changes)) {
+                $maison->historiques()->create([
+                    'action' => 'modification',
+                    'details' => [
+                        'message' => 'Mise à jour des données d\'habitations',
+                        'changes' => $changes,
+                    ],
+                    'user_identifier' => auth()->user()->email,
+                ]);
+            }
+        });
 
         if ($request->hasFile('photo')) {
             $maison->clearMediaCollection('photos_habitation');
@@ -181,17 +200,6 @@ class MaisonController extends Controller
         if ($request->hasFile('document_cadastre')) {
             $maison->clearMediaCollection('documents_cadastre');
             $maison->addMediaFromRequest('document_cadastre')->toMediaCollection('documents_cadastre');
-        }
-
-        if (! empty($changes)) {
-            $maison->historiques()->create([
-                'action' => 'modification',
-                'details' => [
-                    'message' => 'Mise à jour des données d\'habitations',
-                    'changes' => $changes,
-                ],
-                'user_identifier' => auth()->user()->email,
-            ]);
         }
 
         return redirect()
@@ -206,13 +214,16 @@ class MaisonController extends Controller
     {
         Gate::authorize('delete', $maison);
 
-        $maison->historiques()->create([
-            'action' => 'archivage',
-            'details' => ['message' => 'Archivage de la fiche d\'habitation par l\'utilisateur'],
-            'user_identifier' => auth()->user()->email,
-        ]);
+        // BE-018 : historique d'archivage et archivage ensemble.
+        DB::transaction(function () use ($maison) {
+            $maison->historiques()->create([
+                'action' => 'archivage',
+                'details' => ['message' => 'Archivage de la fiche d\'habitation par l\'utilisateur'],
+                'user_identifier' => auth()->user()->email,
+            ]);
 
-        $maison->delete();
+            $maison->delete();
+        });
 
         return redirect()
             ->route('maison.index')
