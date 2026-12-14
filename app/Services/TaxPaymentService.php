@@ -67,6 +67,10 @@ class TaxPaymentService
             if ($clientUuid) {
                 $existing = PaiementTaxe::where('uuid', $clientUuid)->first();
                 if ($existing) {
+                    // SEC-029 : le reçu d'un paiement déjà accepté n'est renvoyé qu'à son encaisseur
+                    // ou à un utilisateur dont le périmètre couvre l'opérateur (sinon 403, rien écrit).
+                    $this->authorizeReplay($existing, $actor);
+
                     Log::info('[TaxPaymentService] Idempotence: paiement déjà enregistré.', [
                         'uuid' => $clientUuid,
                         'numero_recu' => $existing->numero_recu,
@@ -92,7 +96,8 @@ class TaxPaymentService
             // ─── Zone de l'encaisseur (SEC-005) ──────────────────────────────
             // Périmètre = affectations actives (statut + dates) ; affectation au carré → ce carré,
             // au quartier → tout le quartier. Administrateurs : sans restriction.
-            $this->writeAuthorization->canCollectFor($actor, $taxeOp->operateur)->throwIfDenied();
+            // SEC-029 : contrôle fait dans resolveExactAssessment(), AVANT tout contrôle révélant
+            // l'état de la créance (supprimée, opérateur incohérent, soldée).
             $agent = $actor?->agent;
 
             // ─── Validation du montant côté serveur ──────────────────────────
@@ -261,6 +266,10 @@ class TaxPaymentService
             if (! $taxeOp) {
                 throw $refus('Créance introuvable : le paiement doit désigner une créance existante (taxe_operateur_id).');
             }
+            // SEC-029 : zone de l'encaisseur d'abord — hors périmètre, la réponse est 403 quel que soit
+            // l'état de la créance (encaissable, soldée, supprimée) ou l'opérateur transmis.
+            $this->writeAuthorization->canCollectFor($actor, $taxeOp->operateur)->throwIfDenied();
+
             if ($taxeOp->trashed()) {
                 // BE-037 / DEC-051 b : créance supprimée → non encaissable.
                 throw $refus('Cette créance a été supprimée : aucun encaissement n\'est possible.');
@@ -305,6 +314,25 @@ class TaxPaymentService
         }
 
         return TaxeOperateur::with(['operateur', 'taxe'])->lockForUpdate()->findOrFail($taxeOp->id);
+    }
+
+    /**
+     * SEC-029 : rejeu d'un uuid de paiement déjà accepté. Aucune écriture dans tous les cas ; le paiement
+     * existant (reçu, montant, reste dû) n'est renvoyé qu'à son encaisseur d'origine (il détient déjà le
+     * reçu ; sa file hors ligne doit pouvoir se vider même si son affectation a changé depuis) ou à un
+     * utilisateur dont le périmètre couvre l'opérateur de la créance (administrateurs compris).
+     *
+     * @throws WriteDeniedException
+     */
+    private function authorizeReplay(PaiementTaxe $existing, ?User $actor): void
+    {
+        if ($actor && $existing->user_id !== null && (string) $existing->user_id === (string) $actor->getKey()) {
+            return;
+        }
+
+        $taxeOp = TaxeOperateur::withTrashed()->with('operateur')->find($existing->taxe_operateur_id);
+
+        $this->writeAuthorization->canCollectFor($actor, $taxeOp?->operateur)->throwIfDenied();
     }
 
     /**

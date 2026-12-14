@@ -505,12 +505,9 @@ class Be002ExactAssessmentVerificationTest extends TestCase
         }
 
         $ecarts = array_filter($constats, fn ($statut) => $statut !== 403);
-        if ($ecarts !== []) {
-            $this->markTestIncomplete(
-                'SEC-029 : réponse ≠ 403 pour un agent hors zone → '.json_encode($ecarts, JSON_UNESCAPED_UNICODE)
-                .($recuDivulgue ? ' ; reçu d\'une autre zone renvoyé au rejeu ('.$recuDivulgue.')' : '')
-            );
-        }
+        $this->assertSame([], $ecarts, 'SEC-029 : réponse ≠ 403 pour un agent hors zone'
+            .($recuDivulgue ? ' ; reçu d\'une autre zone renvoyé au rejeu ('.$recuDivulgue.')' : ''));
+        $this->assertNull($recuDivulgue);
     }
 
     // ─── (e) Lot mixte ───────────────────────────────────────────────────────
