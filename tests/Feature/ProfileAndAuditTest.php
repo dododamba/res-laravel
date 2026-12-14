@@ -355,6 +355,19 @@ class ProfileAndAuditTest extends TestCase
 
     /**
      * Test: API Synchronization compatibility with original Ionic mobile payload structures.
+     *
+     * QA-005 (a11, V3 Lot 1-2) — l'intention (l'ancien format mobile « chef* » en camelCase reste lisible)
+     * est conservée ; les attentes suivent les règles décidées :
+     *  - quartier + carré dans le payload et enquêteur affecté au carré : DEC-041 / SEC-004 (sans eux,
+     *    la fiche est rejected) ;
+     *  - réponse §3.6 : 200 + data.results[] (status par fiche) ;
+     *  - ancien « observations = Situation Matrimoniale…\nProfession… » (texte concaténé) → NULL :
+     *    situation matrimoniale et profession sont stockées sur le membre « Chef » (DEC-014, BE-001) ;
+     *  - ancien nombre_hommes 2 / femmes 3 / personnes 5 (compteurs déclarés) → compteurs calculés depuis
+     *    les membres réellement transmis (DEC-042) : ici le chef seul → personnes 1, hommes 1, femmes 0 ;
+     *  - instruction « Supérieur » du chef → instruction_superieur 1 (inchangé ; identique en portée
+     *    « chef » ou « tous » DEC-045, le ménage n'ayant qu'un membre) ;
+     *  - adresse absente → fiche « incomplete » (DEC-019), jamais une adresse inventée.
      */
     public function test_api_synchronisation_compatibilite_ionic_payload(): void
     {
@@ -365,14 +378,27 @@ class ProfileAndAuditTest extends TestCase
             'code' => 'EAU',
             'slug' => 'eau-potable',
         ]);
+        $quartier = \App\Models\Parameters\Quartier::create(['id' => (string) Str::uuid(), 'nom' => 'TEST_Q_Ionic', 'code' => 'TEST-QI', 'slug' => 'test-q-ionic']);
+        $carre = \App\Models\Parameters\Carre::create(['id' => (string) Str::uuid(), 'nom' => 'TEST_C_Ionic', 'code' => 'TEST-CI', 'slug' => 'test-c-ionic', 'quartier_id' => $quartier->id]);
+        \App\Models\Affectation::create([
+            'agent_id' => $this->enqueteurAgent->id,
+            'fonction_id' => $this->enqueteurAgent->fonction_id,
+            'quartier_id' => $quartier->id,
+            'carre_id' => $carre->id,
+            'statut' => \App\Models\Affectation::STATUT_ACTIF,
+            'date_debut' => now()->subDay(),
+        ]);
 
         $token = $this->enqueteurUser->createToken('test-token')->plainTextToken;
+        $uuid = (string) Str::uuid();
 
         // 2. Mock Ionic frontend payload with specific camelCase/aliased keys
         $payload = [
             'menages' => [
                 [
-                    'uuid' => (string) Str::uuid(),
+                    'uuid' => $uuid,
+                    'quartierId' => $quartier->id,
+                    'carreId' => $carre->id,
                     'chefNom' => 'Sengor',
                     'chefPrenom' => 'Leopold',
                     'chefSexe' => 'M',
@@ -398,21 +424,43 @@ class ProfileAndAuditTest extends TestCase
 
         $response->assertStatus(200);
         $response->assertJsonPath('status', 'success');
+        $response->assertJsonPath('data.recensements.0', $uuid);
+        $response->assertJsonPath('data.results.0.status', 'incomplete');
+        $response->assertJsonPath('data.results.0.server_status', 'soumis');
+        $this->assertContains('adresse', $response->json('data.results.0.missing_fields'));
 
         // Check correct mapped database insertion
         $this->assertDatabaseHas('recensements', [
+            'id' => $uuid,
             'chef_nom' => 'Sengor',
             'chef_prenom' => 'Leopold',
             'chef_sexe' => 'M',
             'chef_age' => 45,
             'chef_telephone' => '0611223344',
-            'observations' => "Situation Matrimoniale: Marié(e)\nProfession du Chef: Poète",
-            'nombre_hommes' => 2,
-            'nombre_femmes' => 3,
-            'nombre_personnes' => 5, // Auto-computed (2 hommes + 3 femmes)
+            'observations' => null,
+            'adresse' => null,
+            'nombre_hommes' => 1,
+            'nombre_femmes' => 0,
+            'nombre_personnes' => 1,
             'instruction_superieur' => 1, // Auto-computed from level 'Supérieur'
             'instruction_aucun' => 0,
+            'quartier_id' => $quartier->id,
+            'carre_id' => $carre->id,
+            'enqueteur_id' => $this->enqueteurAgent->id,
         ]);
+        $this->assertDatabaseHas('membres_menage', [
+            'recensement_id' => $uuid,
+            'lien' => 'Chef',
+            'nom' => 'Sengor',
+            'prenom' => 'Leopold',
+            'sexe' => 'M',
+            'age' => 45,
+            'profession' => 'Poète',
+            'situation_matrimoniale' => 'Marié(e)',
+            'niveau_scolaire' => 'Supérieur',
+        ]);
+        $this->assertSame(1, \Illuminate\Support\Facades\DB::table('membres_menage')->where('recensement_id', $uuid)->count());
+        $this->assertDatabaseHas('recensement_besoin_prioritaire', ['recensement_id' => $uuid, 'besoin_id' => $besoin->id]);
     }
 
     /**

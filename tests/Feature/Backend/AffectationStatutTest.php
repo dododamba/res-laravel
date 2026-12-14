@@ -6,6 +6,7 @@ use App\Enums\TaxeStatut;
 use App\Models\Affectation;
 use App\Models\Agent;
 use App\Models\Operateur;
+use App\Models\PaiementTaxe;
 use App\Models\Parameters\Fonction;
 use App\Models\Parameters\Quartier;
 use App\Models\Personne;
@@ -103,7 +104,20 @@ class AffectationStatutTest extends TestCase
         $this->affecter(['statut' => 'termine']);
         $this->assertSame(0, $this->agent->affectationsActives()->count());
 
-        $this->payer()->assertStatus(422);
+        // QA-005 (a11, V3 Lot 1-2) : ancien 422 → 403 `forbidden` (contrat gelé §3.9, SEC-005 :
+        // « opérateur hors périmètre de l'agent → 403 forbidden », appliqué depuis V3 Lot 1-2).
+        $this->payer()->assertStatus(403)->assertJsonPath('code', 'forbidden');
+        $this->assertSame(0.0, (float) $this->taxeOp->fresh()->montant_paye);
+        $this->assertSame(0, PaiementTaxe::query()->withoutGlobalScopes()->count());
+    }
+
+    public function test_affectation_active_a_date_de_debut_future_ne_permet_pas_l_encaissement(): void
+    {
+        // BE-032 (a11, cas limite) : statut « actif » mais pas encore commencée.
+        $this->affecter(['date_debut' => now()->addDays(3)]);
+        $this->assertSame(0, $this->agent->affectationsActives()->count());
+
+        $this->payer()->assertStatus(403)->assertJsonPath('code', 'forbidden');
         $this->assertSame(0.0, (float) $this->taxeOp->fresh()->montant_paye);
     }
 }

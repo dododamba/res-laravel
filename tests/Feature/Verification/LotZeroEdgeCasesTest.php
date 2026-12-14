@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Verification;
 
-use App\Enums\AgentStatut;
 use App\Enums\TaxeStatut;
 use App\Models\Affectation;
 use App\Models\Agent;
@@ -19,7 +18,7 @@ use Database\Seeders\UserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Tests\Feature\Security\Concerns\CreatesSecurityActors;
+use Tests\Feature\Security\Concerns\CreatesFieldAgents;
 use Tests\TestCase;
 
 /**
@@ -28,7 +27,7 @@ use Tests\TestCase;
  */
 class LotZeroEdgeCasesTest extends TestCase
 {
-    use CreatesSecurityActors;
+    use CreatesFieldAgents; // inclut CreatesSecurityActors
     use RefreshDatabase;
 
     /** @return array{0: Agent, 1: User, 2: Fonction} */
@@ -142,18 +141,34 @@ class LotZeroEdgeCasesTest extends TestCase
         $this->assertStringNotContainsString('No query results', $response->getContent());
     }
 
-    /** BE-024 : un rejeu du MÊME lot hors ligne (même uuid) via /sync reste accepté (idempotent), sans doublon ni 409. */
+    /**
+     * BE-024 : un rejeu du MÊME lot hors ligne (même uuid) via /sync reste accepté (idempotent), sans doublon ni 409.
+     *
+     * QA-005 (a11, V3 Lot 1-2) : l'enquêteur reçoit une affectation et la fiche porte quartier + carré
+     * (DEC-041 / SEC-004 : sans eux, rejected). Contrat §3.6 règle 6 : même uuid + même contenu → même
+     * résultat, aucune écriture (version, updated_at inchangés), aucune créance supplémentaire (BE-034).
+     * `raisonSociale` n'est plus nécessaire (SYNC-013 : plus d'« Undefined array key »).
+     */
     public function test_be024_rejeu_sync_meme_uuid_operateur_idempotent(): void
     {
-        $user = $this->makeUser('ROLE_ENQUETEUR');
+        $q = $this->quartier('RJ');
+        $c = $this->carre($q, 'RJ');
+        [$user] = $this->fieldAgent('ROLE_ENQUETEUR', [['quartier' => $q, 'carre' => $c]]);
         $id = (string) Str::uuid();
-        // `raisonSociale` est toujours envoyé par le formulaire mobile (fiscal.page.ts:57) ; son absence
-        // fait échouer la fiche (« Undefined array key », SyncApiController:261 — cf. SYNC-013).
-        $lot = ['operateurs' => [['uuid' => $id, 'nomCommercial' => 'TEST_Rejeu', 'raisonSociale' => '', 'rccm' => 'TEST-RCCM-RJ', 'adresse' => 'TEST_Rue']]];
+        $lot = ['operateurs' => [['uuid' => $id, 'nomCommercial' => 'TEST_Rejeu', 'rccm' => 'TEST-RCCM-RJ', 'adresse' => 'TEST_Rue', 'quartierId' => $q->id, 'carreId' => $c->id]]];
 
-        $this->actingAs($user, 'sanctum')->postJson('/api/v1/sync', $lot)->assertOk()->assertJsonPath('data.operateurs.0', $id);
-        $this->actingAs($user, 'sanctum')->postJson('/api/v1/sync', $lot)->assertOk()->assertJsonPath('data.operateurs.0', $id);
-        $this->assertSame(1, Operateur::where('rccm', 'TEST-RCCM-RJ')->count());
+        $first = $this->actingAs($user, 'sanctum')->postJson('/api/v1/sync', $lot)->assertOk()->assertJsonPath('data.operateurs.0', $id);
+        $this->assertContains($first->json('data.results.0.status'), ['accepted', 'incomplete']);
+        $row = (array) DB::table('operateurs')->where('id', $id)->first();
+        $creances = DB::table('taxe_operateurs')->where('operateur_id', $id)->count();
+
+        $this->travel(5)->minutes();
+        $second = $this->actingAs($user, 'sanctum')->postJson('/api/v1/sync', $lot)->assertOk()->assertJsonPath('data.operateurs.0', $id);
+        $this->assertSame($first->json('data.results.0.status'), $second->json('data.results.0.status'));
+        $this->assertSame($first->json('data.results.0.missing_fields'), $second->json('data.results.0.missing_fields'));
+        $this->assertSame(1, Operateur::withoutGlobalScopes()->where('rccm', 'TEST-RCCM-RJ')->count());
+        $this->assertEquals($row, (array) DB::table('operateurs')->where('id', $id)->first(), 'rejeu : aucune écriture');
+        $this->assertSame($creances, DB::table('taxe_operateurs')->where('operateur_id', $id)->count());
     }
 
     /** SEC-010 : la casse de l'email ne permet pas de contourner la limite d'échecs par compte. */

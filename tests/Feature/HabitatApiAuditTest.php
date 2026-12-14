@@ -142,10 +142,14 @@ class HabitatApiAuditTest extends TestCase
      */
     public function test_creation_maison_api_avec_numero_porte_string_et_champs_etendus(): void
     {
+        // QA-005 (a11, V3 Lot 1-2) : `quartier_id` ajouté au payload — DEC-041 (quartier + carré obligatoires
+        // pour une fiche terrain) et DEC-043(2) (habitat : quartier lu dans le payload, pas déduit du carré).
+        // Le formulaire mobile l'envoie (habitat.page.ts). Sans lui : rejected/validation (testé plus bas).
         $payload = [
             'uuid' => (string) Str::uuid(),
             'numeroPorte' => 'PORTE-104-B',
             'adresse' => 'Avenue du 15 Août',
+            'quartier_id' => $this->quartier->id,
             'carre_id' => $this->carre->id,
             'typeHabitation' => $this->typeBatiment->id,
             'anneeConstruction' => 2015,
@@ -182,6 +186,12 @@ class HabitatApiAuditTest extends TestCase
         $response->assertStatus(200);
         $response->assertJsonPath('success', true);
         $response->assertJsonPath('data.maisons.0', $payload['uuid']);
+        // Contrat §3.6 : résultat par fiche. Champs attendus absents (usage, statut foncier, eau…) → incomplete.
+        $response->assertJsonPath('data.results.0.uuid', $payload['uuid']);
+        $response->assertJsonPath('data.results.0.type', 'habitat');
+        $response->assertJsonPath('data.results.0.status', 'incomplete');
+        $response->assertJsonPath('data.results.0.server_status', MaisonStatut::SOUMIS->value);
+        $this->assertContains('usage_principal_id', $response->json('data.results.0.missing_fields'));
 
         $this->assertDatabaseHas('maisons', [
             'id' => $payload['uuid'],
@@ -200,6 +210,18 @@ class HabitatApiAuditTest extends TestCase
         $this->assertEquals(1, $maison->getMedia('photos_habitation')->count());
         $this->assertEquals($this->enqueteurAgent->id, $maison->enqueteur_id);
         $this->assertEquals($this->typeBatiment->id, $maison->type_construction_id);
+        $this->assertTrue((bool) $maison->est_incomplet);
+
+        // Même fiche sans quartier (nouvel uuid) : DEC-041 → rejected/validation, rien d'écrit.
+        $sansQuartier = array_merge($payload, ['uuid' => (string) Str::uuid(), 'numeroPorte' => 'PORTE-105']);
+        unset($sansQuartier['quartier_id']);
+        $res = $this->actingAs($this->enqueteurUser, 'sanctum')->postJson('/api/v1/sync', ['maisons' => [$sansQuartier]]);
+        $res->assertOk()->assertJsonPath('data.results.0.status', 'rejected')
+            ->assertJsonPath('data.results.0.reason', 'validation')
+            ->assertJsonCount(0, 'data.maisons');
+        $this->assertArrayHasKey('quartier_id', $res->json('data.results.0.errors'));
+        $this->assertDatabaseMissing('maisons', ['id' => $sansQuartier['uuid']]);
+        $this->assertSame(0, \Illuminate\Support\Facades\DB::table('media')->where('model_id', $sansQuartier['uuid'])->count());
     }
 
     /**
@@ -259,49 +281,79 @@ class HabitatApiAuditTest extends TestCase
     }
 
     /**
-     * Test 2: Synchronisation push en lot avec conversion des libellés texte en UUID et enregistrement des médias.
+     * Test 2: Synchronisation push en lot — référentiels et médias.
+     *
+     * QA-005 (a11, V3 Lot 1-2). Ancienne règle : libellés texte (« Villa / Maison individuelle »,
+     * « Titre foncier »…) résolus en UUID par LIKE, fiche acceptée. Nouvelle règle : contrat gelé §3.6
+     * (« paramètres transmis par id ; aucune résolution par LIKE ni repli first() »), BE-022, DEC-046 :
+     * un libellé = id de référentiel inexistant → rejected/validation avec erreur par champ, rien d'écrit
+     * (ni fiche, ni photo). La même fiche envoyée avec les ids est acceptée, photo comprise.
      */
     public function test_push_sync_maison_avec_libelles_texte_et_photos(): void
     {
+        $usage = CategorieActivite::create(['id' => (string) Str::uuid(), 'nom' => 'Habitation exclusive', 'code' => 'HAB-EXC', 'slug' => 'habitation-exclusive']);
+        $statutFoncier = TypePropriete::create(['id' => (string) Str::uuid(), 'nom' => 'Titre foncier', 'code' => 'TF', 'slug' => 'titre-foncier']);
+
         $habitatId = (string) Str::uuid();
-        $payload = [
-            'habitats' => [
+        $fiche = [
+            'id' => $habitatId, // alias toléré de `uuid` (DEC-048 (6))
+            'numero_porte' => 'REF-99',
+            'adresse' => 'Rue des Palmier',
+            'quartier_id' => $this->quartier->id,
+            'carre_id' => $this->carre->id,
+            'typeHabitation' => 'Villa / Maison individuelle', // libellé texte : plus résolu
+            'usage' => 'Habitation exclusive',
+            'statutFoncier' => 'Titre foncier',
+            'anneeConstruction' => 2020,
+            'nombrePieces' => 4,
+            'gps_latitude' => -4.123,
+            'gps_longitude' => 15.456,
+            'documents' => [
                 [
-                    'id' => $habitatId,
-                    'numero_porte' => 'REF-99',
-                    'adresse' => 'Rue des Palmier',
-                    'carre_id' => $this->carre->id,
-                    'typeHabitation' => 'Villa / Maison individuelle', // libellé texte à résoudre en UUID
-                    'usage' => 'Habitation exclusive',
-                    'statutFoncier' => 'Titre foncier',
-                    'anneeConstruction' => 2020,
-                    'nombrePieces' => 4,
-                    'gps_latitude' => -4.123,
-                    'gps_longitude' => 15.456,
-                    'documents' => [
-                        [
-                            'type' => 'facade',
-                            'label' => 'Photo Façade',
-                            'preview' => 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
-                        ]
-                    ]
+                    'type' => 'facade',
+                    'label' => 'Photo Façade',
+                    'preview' => 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
                 ]
             ]
         ];
 
         $response = $this->actingAs($this->enqueteurUser, 'sanctum')
-                         ->postJson('/api/v1/sync', $payload);
+                         ->postJson('/api/v1/sync', ['habitats' => [$fiche]]);
 
         $response->assertStatus(200);
         $response->assertJsonPath('success', true);
+        $response->assertJsonPath('data.results.0.uuid', $habitatId);
+        $response->assertJsonPath('data.results.0.status', 'rejected');
+        $response->assertJsonPath('data.results.0.reason', 'validation');
+        $response->assertJsonCount(0, 'data.maisons');
+        $errors = $response->json('data.results.0.errors');
+        foreach (['type_construction_id', 'usage_principal_id', 'statut_foncier_id'] as $champ) {
+            $this->assertArrayHasKey($champ, $errors, json_encode($errors));
+        }
+        $this->assertDatabaseMissing('maisons', ['id' => $habitatId]);
+        $this->assertSame(0, \Illuminate\Support\Facades\DB::table('media')->where('model_id', $habitatId)->count());
+
+        // Même fiche avec les ids des référentiels : acceptée, photo attachée.
+        $fiche = array_merge($fiche, [
+            'typeHabitation' => $this->typeBatiment->id,
+            'usage' => $usage->id,
+            'statutFoncier' => $statutFoncier->id,
+        ]);
+        $response = $this->actingAs($this->enqueteurUser, 'sanctum')
+                         ->postJson('/api/v1/sync', ['habitats' => [$fiche]]);
+        $response->assertOk()->assertJsonPath('data.maisons.0', $habitatId);
+        $this->assertContains($response->json('data.results.0.status'), ['accepted', 'incomplete']);
 
         $this->assertDatabaseHas('maisons', [
             'id' => $habitatId,
             'numero_porte' => 'REF-99',
             'type_construction_id' => $this->typeBatiment->id,
+            'usage_principal_id' => $usage->id,
+            'statut_foncier_id' => $statutFoncier->id,
             'annee_construction' => 2020,
             'nombre_pieces' => 4
         ]);
+        $this->assertEquals(1, Maison::withoutGlobalScopes()->find($habitatId)->getMedia('photos_habitation')->count());
     }
 
     /**

@@ -11,13 +11,18 @@ use App\Models\User;
 use App\Services\Authorization\RecordWriteAuthorization;
 use App\Services\Authorization\WriteDecision;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Tests\Feature\Security\Concerns\CreatesFieldAgents;
 use Tests\TestCase;
 
 /**
- * SEC-004 — contrôle d'écriture des fiches terrain (brique RecordWriteAuthorization + garde
- * transitoire dans SyncApiController::push). Deux agents TEST_ à périmètres distincts :
+ * SEC-004 — contrôle d'écriture des fiches terrain (brique RecordWriteAuthorization, appelée par
+ * SyncPushService pour chaque fiche). QA-005 (a11, V3 Lot 1-2) : réaligné sur le contrat gelé §3.6
+ * (réponse 200, data.results[] avec status/reason/message par fiche, plus de 207 ni de errors[] texte) ;
+ * chaque refus vérifie en plus qu'aucune ligne n'est écrite (fiche, membres, besoins, historique,
+ * créances, médias) ou que la fiche existante est strictement inchangée. Deux agents TEST_ à périmètres distincts :
  *  - A : affecté au CARRÉ C1 du quartier Q1 (granularité carré, BE-015) ;
  *  - B : affecté au QUARTIER Q2 entier.
  * Tests par HTTP (BE-017 : le scope global est coupé en console).
@@ -73,11 +78,66 @@ class SyncWriteAuthorizationTest extends TestCase
         return $this->actingAs($user, 'sanctum')->postJson('/api/v1/sync', $body);
     }
 
+    /**
+     * QA-005 (a11, V3 Lot 1-2) : contrat gelé §3.6 — toujours 200, résultat fiche par fiche.
+     * Renvoie le résultat de la fiche `$uuid` dans data.results (échec si absent).
+     */
+    private function resultFor(TestResponse $res, string $uuid): array
+    {
+        $found = array_values(array_filter($res->json('data.results') ?? [], fn ($r) => ($r['uuid'] ?? null) === $uuid));
+        $this->assertCount(1, $found, "un et un seul résultat attendu pour $uuid : ".json_encode($res->json('data.results')));
+
+        return $found[0];
+    }
+
+    /** La fiche `$uuid` est refusée avec le statut/motif attendus et un message contenant `$fragment`. */
+    private function assertDenied(TestResponse $res, string $uuid, string $status, string $reason, string $fragment): array
+    {
+        $r = $this->resultFor($res, $uuid);
+        $this->assertSame($status, $r['status'], json_encode($r));
+        $this->assertSame($reason, $r['reason'], json_encode($r));
+        $this->assertStringContainsString($fragment, (string) $r['message']);
+        $this->assertNull($r['server_status'], 'une fiche refusée n\'a pas de statut serveur');
+        foreach (['recensements', 'maisons', 'operateurs'] as $compat) {
+            $this->assertNotContains($uuid, $res->json("data.$compat") ?? [], "$uuid ne doit pas être confirmée ($compat)");
+        }
+
+        return $r;
+    }
+
+    /**
+     * Aucune ligne écrite en base pour une fiche refusée (lecture brute, sans scope global ni filtre
+     * d'archivage) : fiche, membres, besoins, historique, créances, médias.
+     */
+    private function assertNothingWritten(string $uuid): void
+    {
+        $this->assertSame(0, DB::table('recensements')->where('id', $uuid)->count(), "recensements $uuid");
+        $this->assertSame(0, DB::table('maisons')->where('id', $uuid)->count(), "maisons $uuid");
+        $this->assertSame(0, DB::table('operateurs')->where('id', $uuid)->count(), "operateurs $uuid");
+        $this->assertSame(0, DB::table('membres_menage')->where('recensement_id', $uuid)->count(), "membres $uuid");
+        $this->assertSame(0, DB::table('recensement_besoin_prioritaire')->where('recensement_id', $uuid)->count(), "besoins $uuid");
+        $this->assertSame(0, DB::table('historique_recensements')->where('recensement_id', $uuid)->count(), "historique ménage $uuid");
+        $this->assertSame(0, DB::table('historique_maisons')->where('maison_id', $uuid)->count(), "historique habitat $uuid");
+        $this->assertSame(0, DB::table('historique_operateurs')->where('operateur_id', $uuid)->count(), "historique opérateur $uuid");
+        $this->assertSame(0, DB::table('taxe_operateurs')->where('operateur_id', $uuid)->count(), "créances $uuid");
+        $this->assertSame(0, DB::table('media')->where('model_id', $uuid)->count(), "médias $uuid");
+    }
+
+    /** Instantané brut d'une fiche existante (pour prouver qu'un refus ne la modifie pas). */
+    private function rawRow(string $table, string $uuid): array
+    {
+        $row = (array) DB::table($table)->where('id', $uuid)->first();
+        $this->assertNotSame([], $row, "$table $uuid doit exister");
+
+        return $row;
+    }
+
     public function test_agent_ecrit_dans_son_carre(): void
     {
         $m = $this->menage($this->q1, $this->c1);
 
-        $this->push($this->userA, ['menages' => [$m]])->assertOk()->assertJsonPath('data.recensements.0', $m['uuid']);
+        $res = $this->push($this->userA, ['menages' => [$m]])->assertOk()->assertJsonPath('data.recensements.0', $m['uuid']);
+        $this->assertContains($this->resultFor($res, $m['uuid'])['status'], ['accepted', 'incomplete']);
         $this->assertSame($this->userA->agent->id, Recensement::withoutGlobalScopes()->find($m['uuid'])->enqueteur_id);
     }
 
@@ -85,15 +145,19 @@ class SyncWriteAuthorizationTest extends TestCase
     {
         $m = $this->menage($this->q1, $this->c1bis);
 
-        $this->push($this->userA, ['menages' => [$m]])->assertStatus(207)->assertJsonCount(0, 'data.recensements');
-        $this->assertNull(Recensement::withoutGlobalScopes()->find($m['uuid']));
+        // Ancien : 207 + data.recensements vide. Nouveau (§3.6) : 200 + rejected/out_of_scope.
+        $res = $this->push($this->userA, ['menages' => [$m]])->assertOk()->assertJsonCount(0, 'data.recensements');
+        $this->assertDenied($res, $m['uuid'], 'rejected', 'out_of_scope', "n'est pas dans votre zone");
+        $res->assertJsonPath('data.summary.rejected', 1);
+        $this->assertNothingWritten($m['uuid']);
     }
 
     public function test_affectation_au_quartier_ouvre_ses_carres(): void
     {
         $m = $this->menage($this->q2, $this->c2);
 
-        $this->push($this->userB, ['menages' => [$m]])->assertOk();
+        $res = $this->push($this->userB, ['menages' => [$m]])->assertOk();
+        $this->assertContains($this->resultFor($res, $m['uuid'])['status'], ['accepted', 'incomplete']);
         $this->assertNotNull(Recensement::withoutGlobalScopes()->find($m['uuid']));
     }
 
@@ -102,10 +166,12 @@ class SyncWriteAuthorizationTest extends TestCase
         $ok = $this->menage($this->q1, $this->c1);
         $ko = $this->menage($this->q2, $this->c2);
 
-        $res = $this->push($this->userA, ['menages' => [$ok, $ko]])->assertStatus(207);
+        $res = $this->push($this->userA, ['menages' => [$ok, $ko]])->assertOk();
         $res->assertJsonPath('data.recensements', [$ok['uuid']]);
-        $this->assertStringContainsString("n'est pas dans votre zone", implode(' ', $res->json('errors')));
-        $this->assertNull(Recensement::withoutGlobalScopes()->find($ko['uuid']));
+        $this->assertContains($this->resultFor($res, $ok['uuid'])['status'], ['accepted', 'incomplete']);
+        $this->assertDenied($res, $ko['uuid'], 'rejected', 'out_of_scope', "n'est pas dans votre zone");
+        $this->assertNotNull(Recensement::withoutGlobalScopes()->find($ok['uuid']));
+        $this->assertNothingWritten($ko['uuid']);
     }
 
     public function test_dec041_quartier_et_carre_obligatoires_sans_repli_carre_first(): void
@@ -113,57 +179,79 @@ class SyncWriteAuthorizationTest extends TestCase
         $sansCarre = $this->menage($this->q1, null);
         $sansRien = $this->menage(null, null);
 
-        $res = $this->push($this->userA, ['menages' => [$sansCarre, $sansRien]])->assertStatus(207);
+        $res = $this->push($this->userA, ['menages' => [$sansCarre, $sansRien]])->assertOk();
         $res->assertJsonCount(0, 'data.recensements');
-        $this->assertStringContainsString('obligatoires', implode(' ', $res->json('errors')));
+        $r1 = $this->assertDenied($res, $sansCarre['uuid'], 'rejected', 'validation', 'obligatoires');
+        $this->assertArrayHasKey('carre_id', $r1['errors']);
+        $this->assertArrayNotHasKey('quartier_id', $r1['errors']);
+        $r2 = $this->assertDenied($res, $sansRien['uuid'], 'rejected', 'validation', 'obligatoires');
+        $this->assertArrayHasKey('carre_id', $r2['errors']);
+        $this->assertArrayHasKey('quartier_id', $r2['errors']);
         $this->assertSame(0, Recensement::withoutGlobalScopes()->count());
+        $this->assertNothingWritten($sansCarre['uuid']);
+        $this->assertNothingWritten($sansRien['uuid']);
 
         // Même règle pour un administrateur (règle de donnée, pas de périmètre).
         $admin = $this->makeUser('ROLE_ADMIN');
-        $this->push($admin, ['menages' => [$this->menage(null, null)]])->assertStatus(207);
+        $adm = $this->menage(null, null);
+        $res = $this->push($admin, ['menages' => [$adm]])->assertOk();
+        $this->assertDenied($res, $adm['uuid'], 'rejected', 'validation', 'obligatoires');
         $this->assertSame(0, Recensement::withoutGlobalScopes()->count());
+        $this->assertNothingWritten($adm['uuid']);
     }
 
     public function test_carre_hors_du_quartier_indique_refuse(): void
     {
         $m = $this->menage($this->q2, $this->c1); // C1 appartient à Q1
 
-        $res = $this->push($this->userA, ['menages' => [$m]])->assertStatus(207);
-        $this->assertStringContainsString("n'appartient pas au quartier", implode(' ', $res->json('errors')));
-        $this->assertNull(Recensement::withoutGlobalScopes()->find($m['uuid']));
+        $res = $this->push($this->userA, ['menages' => [$m]])->assertOk();
+        $r = $this->assertDenied($res, $m['uuid'], 'rejected', 'validation', "n'appartient pas au quartier");
+        $this->assertArrayHasKey('carre_id', $r['errors']);
+        $this->assertNothingWritten($m['uuid']);
     }
 
     public function test_fiche_existante_d_une_autre_zone_non_ecrasee(): void
     {
         $m = $this->menage($this->q2, $this->c2, ['chefNom' => 'TEST_Original']);
-        $this->push($this->userB, ['menages' => [$m]])->assertOk();
+        $this->push($this->userB, ['menages' => [$m]])->assertOk()->assertJsonPath('data.recensements.0', $m['uuid']);
+        $before = $this->rawRow('recensements', $m['uuid']);
+        $membresAvant = DB::table('membres_menage')->where('recensement_id', $m['uuid'])->orderBy('id')->get()->toArray();
 
         // A renvoie le même uuid en le « déplaçant » dans son carré : refus, fiche intacte.
         $hijack = array_merge($m, ['quartierId' => $this->q1->id, 'carreId' => $this->c1->id, 'chefNom' => 'TEST_Pirate']);
-        $res = $this->push($this->userA, ['menages' => [$hijack]])->assertStatus(207);
-        $this->assertStringContainsString('hors de votre zone', implode(' ', $res->json('errors')));
+        $res = $this->push($this->userA, ['menages' => [$hijack]])->assertOk();
+        $this->assertDenied($res, $m['uuid'], 'rejected', 'out_of_scope', 'hors de votre zone');
 
         $fresh = Recensement::withoutGlobalScopes()->find($m['uuid']);
         $this->assertSame('TEST_Original', $fresh->chef_nom);
         $this->assertSame($this->userB->agent->id, $fresh->enqueteur_id);
         $this->assertSame((string) $this->c2->id, (string) $fresh->carre_id);
+        $this->assertEquals($before, $this->rawRow('recensements', $m['uuid']), 'aucune colonne modifiée');
+        $this->assertEquals($membresAvant, DB::table('membres_menage')->where('recensement_id', $m['uuid'])->orderBy('id')->get()->toArray());
+        $this->assertSame(0, DB::table('historique_recensements')->where('recensement_id', $m['uuid'])->where('action', 'resoumission_terrain')->count());
     }
 
     public function test_fiche_d_un_autre_enqueteur_de_la_meme_zone_non_reattribuee(): void
     {
         [$userA2] = $this->fieldAgent('ROLE_ENQUETEUR', [['quartier' => $this->q1, 'carre' => $this->c1]]);
         $m = $this->menage($this->q1, $this->c1, ['chefNom' => 'TEST_Original']);
-        $this->push($this->userA, ['menages' => [$m]])->assertOk();
+        $this->push($this->userA, ['menages' => [$m]])->assertOk()->assertJsonPath('data.recensements.0', $m['uuid']);
+        $before = $this->rawRow('recensements', $m['uuid']);
 
-        $res = $this->push($userA2, ['menages' => [array_merge($m, ['chefNom' => 'TEST_Autre'])]])->assertStatus(207);
-        $this->assertStringContainsString('autre enquêteur', implode(' ', $res->json('errors')));
+        // Ancien : 207 + « autre enquêteur » dans errors[]. Nouveau (§3.6 règle 4) : conflict/owned_by_other_agent.
+        $res = $this->push($userA2, ['menages' => [array_merge($m, ['chefNom' => 'TEST_Autre'])]])->assertOk();
+        $this->assertDenied($res, $m['uuid'], 'conflict', 'owned_by_other_agent', 'autre enquêteur');
+        $res->assertJsonPath('data.summary.conflict', 1);
         $fresh = Recensement::withoutGlobalScopes()->find($m['uuid']);
         $this->assertSame('TEST_Original', $fresh->chef_nom);
         $this->assertSame($this->userA->agent->id, $fresh->enqueteur_id);
+        $this->assertEquals($before, $this->rawRow('recensements', $m['uuid']), 'fiche serveur non modifiée');
 
         // Le propriétaire peut renvoyer sa fiche (rejeu / correction).
-        $this->push($this->userA, ['menages' => [array_merge($m, ['chefNom' => 'TEST_Corrige'])]])->assertOk();
+        $res = $this->push($this->userA, ['menages' => [array_merge($m, ['chefNom' => 'TEST_Corrige'])]])->assertOk();
+        $this->assertContains($this->resultFor($res, $m['uuid'])['status'], ['accepted', 'incomplete']);
         $this->assertSame('TEST_Corrige', Recensement::withoutGlobalScopes()->find($m['uuid'])->chef_nom);
+        $this->assertSame($this->userA->agent->id, Recensement::withoutGlobalScopes()->find($m['uuid'])->enqueteur_id);
     }
 
     public function test_roles_lecture_seule_refuses(): void
@@ -171,10 +259,15 @@ class SyncWriteAuthorizationTest extends TestCase
         foreach (['ROLE_CHEF_CARRE', 'ROLE_DELEGUE'] as $slug) {
             [$lecteur] = $this->fieldAgent($slug, [['quartier' => $this->q1, 'carre' => $this->c1]]);
             $m = $this->menage($this->q1, $this->c1);
+            $h = ['uuid' => (string) Str::uuid(), 'numero_porte' => 'TEST_R', 'adresse' => 'TEST_Rue R', 'quartier_id' => $this->q1->id, 'carre_id' => $this->c1->id];
+            $o = ['uuid' => (string) Str::uuid(), 'nomCommercial' => 'TEST_OpR '.$slug, 'quartierId' => $this->q1->id, 'carreId' => $this->c1->id];
 
-            $res = $this->push($lecteur, ['menages' => [$m]])->assertStatus(207);
-            $this->assertStringContainsString('Votre rôle ne permet pas', implode(' ', $res->json('errors')), $slug);
-            $this->assertNull(Recensement::withoutGlobalScopes()->find($m['uuid']), $slug);
+            $res = $this->push($lecteur, ['menages' => [$m], 'habitats' => [$h], 'operateurs' => [$o]])->assertOk();
+            foreach ([$m, $h, $o] as $fiche) {
+                $this->assertDenied($res, $fiche['uuid'], 'rejected', 'forbidden_role', 'Votre rôle ne permet pas');
+                $this->assertNothingWritten($fiche['uuid']);
+            }
+            $res->assertJsonPath('data.summary.rejected', 3);
         }
     }
 
@@ -183,8 +276,16 @@ class SyncWriteAuthorizationTest extends TestCase
         [$sansAff] = $this->fieldAgent('ROLE_ENQUETEUR', [['quartier' => $this->q1, 'carre' => $this->c1, 'date_fin' => now()->subDay()]]);
         $m = $this->menage($this->q1, $this->c1);
 
-        $this->push($sansAff, ['menages' => [$m]])->assertStatus(207);
-        $this->assertNull(Recensement::withoutGlobalScopes()->find($m['uuid']));
+        $res = $this->push($sansAff, ['menages' => [$m]])->assertOk();
+        $this->assertDenied($res, $m['uuid'], 'rejected', 'out_of_scope', "n'est pas dans votre zone");
+        $this->assertNothingWritten($m['uuid']);
+
+        // Agent sans aucune affectation (jamais affecté) : même refus.
+        [$jamais] = $this->fieldAgent('ROLE_ENQUETEUR', []);
+        $m2 = $this->menage($this->q1, $this->c1);
+        $res = $this->push($jamais, ['menages' => [$m2]])->assertOk();
+        $this->assertDenied($res, $m2['uuid'], 'rejected', 'out_of_scope', "n'est pas dans votre zone");
+        $this->assertNothingWritten($m2['uuid']);
     }
 
     public function test_administrateur_ecrit_partout_avec_localisation_valide(): void
@@ -200,13 +301,48 @@ class SyncWriteAuthorizationTest extends TestCase
     {
         $habitatOk = ['uuid' => (string) Str::uuid(), 'numero_porte' => 'TEST_1', 'adresse' => 'TEST_Rue H', 'quartier_id' => $this->q1->id, 'carre_id' => $this->c1->id];
         $habitatKo = ['uuid' => (string) Str::uuid(), 'numero_porte' => 'TEST_2', 'adresse' => 'TEST_Rue H', 'quartier_id' => $this->q2->id, 'carre_id' => $this->c2->id];
+        $habitatSansCarre = ['uuid' => (string) Str::uuid(), 'numero_porte' => 'TEST_3', 'adresse' => 'TEST_Rue H', 'quartier_id' => $this->q1->id];
         $opOk = ['uuid' => (string) Str::uuid(), 'nomCommercial' => 'TEST_OpOk', 'raisonSociale' => '', 'quartierId' => $this->q1->id, 'carreId' => $this->c1->id];
         $opKo = ['uuid' => (string) Str::uuid(), 'nomCommercial' => 'TEST_OpKo', 'raisonSociale' => '', 'quartierId' => $this->q1->id, 'carreId' => $this->c1bis->id];
+        $opHorsQuartier = ['uuid' => (string) Str::uuid(), 'nomCommercial' => 'TEST_OpHQ', 'quartierId' => $this->q2->id, 'carreId' => $this->c1->id];
 
-        $res = $this->push($this->userA, ['habitats' => [$habitatOk, $habitatKo], 'operateurs' => [$opOk, $opKo]])->assertStatus(207);
+        // Ancien : 207. Nouveau (§3.6) : 200, résultats par fiche.
+        $res = $this->push($this->userA, [
+            'habitats' => [$habitatOk, $habitatKo, $habitatSansCarre],
+            'operateurs' => [$opOk, $opKo, $opHorsQuartier],
+        ])->assertOk();
         $res->assertJsonPath('data.maisons', [$habitatOk['uuid']])->assertJsonPath('data.operateurs', [$opOk['uuid']]);
+        $res->assertJsonPath('data.summary.rejected', 4);
+
+        $this->assertContains($this->resultFor($res, $habitatOk['uuid'])['status'], ['accepted', 'incomplete']);
+        $this->assertContains($this->resultFor($res, $opOk['uuid'])['status'], ['accepted', 'incomplete']);
+        $this->assertSame('habitat', $this->assertDenied($res, $habitatKo['uuid'], 'rejected', 'out_of_scope', "n'est pas dans votre zone")['type']);
+        $this->assertDenied($res, $habitatSansCarre['uuid'], 'rejected', 'validation', 'obligatoires');
+        $this->assertSame('operateur', $this->assertDenied($res, $opKo['uuid'], 'rejected', 'out_of_scope', "n'est pas dans votre zone")['type']);
+        $this->assertDenied($res, $opHorsQuartier['uuid'], 'rejected', 'validation', "n'appartient pas au quartier");
+
+        foreach ([$habitatKo, $habitatSansCarre, $opKo, $opHorsQuartier] as $ko) {
+            $this->assertNothingWritten($ko['uuid']);
+        }
         $this->assertNull(Maison::withoutGlobalScopes()->find($habitatKo['uuid']));
         $this->assertNull(Operateur::withoutGlobalScopes()->find($opKo['uuid']));
+
+        // Opérateur existant d'un autre enquêteur de la même zone : conflict, aucune créance supplémentaire.
+        [$userA2] = $this->fieldAgent('ROLE_ENQUETEUR', [['quartier' => $this->q1, 'carre' => $this->c1]]);
+        $creances = DB::table('taxe_operateurs')->where('operateur_id', $opOk['uuid'])->count();
+        $before = $this->rawRow('operateurs', $opOk['uuid']);
+        $res = $this->push($userA2, ['operateurs' => [array_merge($opOk, ['nomCommercial' => 'TEST_OpVole'])]])->assertOk();
+        $this->assertDenied($res, $opOk['uuid'], 'conflict', 'owned_by_other_agent', 'autre enquêteur');
+        $this->assertEquals($before, $this->rawRow('operateurs', $opOk['uuid']));
+        $this->assertSame($creances, DB::table('taxe_operateurs')->where('operateur_id', $opOk['uuid'])->count());
+
+        // Habitat existant d'une autre zone repris par A : out_of_scope, fiche intacte.
+        $hB = ['uuid' => (string) Str::uuid(), 'numero_porte' => 'TEST_B', 'adresse' => 'TEST_Rue B', 'quartier_id' => $this->q2->id, 'carre_id' => $this->c2->id];
+        $this->push($this->userB, ['habitats' => [$hB]])->assertOk()->assertJsonPath('data.maisons.0', $hB['uuid']);
+        $before = $this->rawRow('maisons', $hB['uuid']);
+        $res = $this->push($this->userA, ['habitats' => [array_merge($hB, ['quartier_id' => $this->q1->id, 'carre_id' => $this->c1->id, 'adresse' => 'TEST_Pirate'])]])->assertOk();
+        $this->assertDenied($res, $hB['uuid'], 'rejected', 'out_of_scope', 'hors de votre zone');
+        $this->assertEquals($before, $this->rawRow('maisons', $hB['uuid']));
     }
 
     public function test_decisions_et_codes_de_la_brique(): void
