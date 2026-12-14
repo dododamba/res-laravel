@@ -12,6 +12,7 @@ class Agent extends Model
     use SoftDeletes;
 
     protected $keyType = 'string';
+
     public $incrementing = false;
 
     protected $fillable = [
@@ -81,10 +82,10 @@ class Agent extends Model
     public function affectationsActives()
     {
         return $this->hasMany(Affectation::class, 'agent_id')
-            ->where('statut', 'Active')
+            ->where('statut', Affectation::STATUT_ACTIF)
             ->where(function ($q) {
                 $q->whereNull('date_fin')
-                  ->orWhere('date_fin', '>=', now());
+                    ->orWhere('date_fin', '>=', now());
             });
     }
 }

@@ -7,7 +7,14 @@ use Illuminate\Support\Str;
 
 class Affectation extends Model
 {
+    /**
+     * Valeur réellement écrite pour une affectation en cours (défaut de la colonne
+     * `affectations.statut` et valeur posée par AdminApi, Quartier et Carre). BE-003.
+     */
+    public const STATUT_ACTIF = 'actif';
+
     protected $keyType = 'string';
+
     public $incrementing = false;
 
     protected $fillable = [
