@@ -2,14 +2,20 @@
 
 namespace Tests\Feature\Backend;
 
+use App\Enums\CampagneStatut;
+use App\Models\Affectation;
+use App\Models\Agent;
+use App\Models\Campagne;
 use App\Models\Maison;
 use App\Models\Operateur;
 use App\Models\Parameters\BesoinPrioritaire;
 use App\Models\Parameters\Carre;
 use App\Models\Parameters\CategorieOperateur;
+use App\Models\Parameters\Fonction;
 use App\Models\Parameters\Quartier;
 use App\Models\Parameters\Secteur;
 use App\Models\Parameters\TypeBatiment;
+use App\Models\Personne;
 use App\Services\Census\RecordCompletenessService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
@@ -239,5 +245,27 @@ class RecordCompletenessTest extends TestCase
             ->postJson('/api/v1/maisons', ['numeroPorte' => 'TEST-8', 'typeHabitation' => 'Villa'])
             ->assertStatus(422)
             ->assertJsonStructure(['errors' => ['type_construction_id']]);
+    }
+
+    public function test_affectation_admin_pas_de_campagne_par_defaut(): void
+    {
+        $admin = $this->makeUser('ROLE_ADMIN');
+        $fonction = Fonction::create(['nom' => 'TEST_Fonction', 'code' => 'TEST-FCT']);
+        $personne = Personne::create(['id' => (string) Str::uuid(), 'nom' => 'TEST_N', 'prenom' => 'TEST_P', 'genre' => 'M', 'email' => 'test_be001_aff@test.local']);
+        $agent = Agent::create(['id' => (string) Str::uuid(), 'personne_id' => $personne->id, 'fonction_id' => $fonction->id, 'matricule' => 'TEST-BE001', 'statut' => 'actif']);
+        $close = Campagne::create(['nom' => 'TEST_Campagne close', 'code' => 'TEST-CLOSE', 'statut' => CampagneStatut::CLOTUREE]);
+
+        // Seule une campagne clôturée existe : l'ancien code la rattachait (Campagne::first()).
+        $this->actingAs($admin, 'sanctum')
+            ->postJson("/api/v1/admin/agents/{$agent->id}/affectations", ['quartier_id' => $this->carreLeurre->quartier_id])
+            ->assertOk();
+        $this->assertNull(Affectation::where('agent_id', $agent->id)->first()->campagne_id);
+
+        $ouverte = Campagne::create(['nom' => 'TEST_Campagne ouverte', 'code' => 'TEST-OPEN', 'statut' => CampagneStatut::OUVERTE]);
+        $this->actingAs($admin, 'sanctum')
+            ->postJson("/api/v1/admin/agents/{$agent->id}/affectations", ['quartier_id' => $this->carreLeurre->quartier_id, 'carre_id' => $this->carreLeurre->id])
+            ->assertOk();
+        $this->assertSame($ouverte->id, Affectation::where('agent_id', $agent->id)->whereNotNull('carre_id')->first()->campagne_id);
+        $this->assertNotSame($close->id, $ouverte->id);
     }
 }

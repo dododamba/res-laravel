@@ -903,7 +903,11 @@ class AdminApiController extends Controller
         }
 
         // Resolve active campaign
-        $campagne = Campagne::where('statut', 'ACTIVE')->first() ?? Campagne::first();
+        // BE-001 / DEC-019 : plus de repli Campagne::first() (le statut 'ACTIVE' n'existe pas dans
+        // CampagneStatut : l'ancien code rattachait toujours la 1re campagne venue, même clôturée).
+        // Rattachement seulement s'il existe UNE campagne ouverte ; sinon campagne_id reste NULL.
+        $ouvertes = Campagne::where('statut', \App\Enums\CampagneStatut::OUVERTE)->limit(2)->get();
+        $campagne = $ouvertes->count() === 1 ? $ouvertes->first() : null;
 
         $affectation = Affectation::create([
             'id' => (string) Str::uuid(),
