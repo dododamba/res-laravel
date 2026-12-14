@@ -14,6 +14,7 @@ use App\Services\Authorization\RecordWriteAuthorization;
 use App\Services\Census\HouseholdCompositionService;
 use App\Services\Census\NormalizedRecord;
 use App\Services\Census\RecordCompletenessService;
+use App\Services\TaxAssignmentService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -43,6 +44,8 @@ use Illuminate\Validation\ValidationException;
  * - [SYNC-005] Rejeu idempotent : même uuid + même contenu (empreinte `sync_hash`) → même résultat, aucune
  *   écriture ; média identique jamais ré-attaché ; `nom_recensement` stable ; fiche archivée côté serveur
  *   ou uuid d'une fiche d'un autre type → `conflict` / `uuid_collision` explicite (plus d'échec SQL permanent).
+ * - [BE-034] Opérateur enregistré sans créance → taxes applicables affectées dans la même transaction
+ *   (TaxAssignmentService::autoAssignTaxesForOperateur, a01, non modifié).
  */
 class SyncPushService
 {
@@ -60,6 +63,7 @@ class SyncPushService
         private readonly RecordCompletenessService $completeness,
         private readonly HouseholdCompositionService $composition,
         private readonly ResubmissionHistorian $historian,
+        private readonly TaxAssignmentService $taxAssignment,
     ) {}
 
     /**
@@ -283,6 +287,12 @@ class SyncPushService
                 throw new SyncRecordOutcome(SyncRecordResult::conflict($type, $uuid, 'uuid_collision', $e->getMessage()));
             }
             $record->priorites()->sync($normalized->priorites);
+        }
+
+        if ($type === 'operateur' && ! $record->taxesAffectees()->exists()) {
+            // BE-034 : créances fiscales affectées dès l'enregistrement (même règle que la 1re consultation
+            // GET /operators/{id}/taxes), dans la transaction de la fiche.
+            $this->taxAssignment->autoAssignTaxesForOperateur($record);
         }
 
         if ($type === 'habitat' && is_array($raw['documents'] ?? null)) {
