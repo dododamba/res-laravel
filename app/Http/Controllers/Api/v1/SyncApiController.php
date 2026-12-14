@@ -110,6 +110,8 @@ class SyncApiController extends Controller
                     $mappedData['gps_latitude'] = $recData['gpsLatitude'] ?? $recData['gps_latitude'] ?? null;
                     $mappedData['gps_longitude'] = $recData['gpsLongitude'] ?? $recData['gps_longitude'] ?? null;
 
+                    if (($writeCheck = app(\App\Services\Authorization\RecordWriteAuthorization::class)->canWriteSyncRecord(auth()->user(), Recensement::class, $id, $mappedData['quartier_id'], $mappedData['carre_id']))->denied()) { throw new Exception($writeCheck->message); } // SEC-004 (a03) : rôle, DEC-041, périmètre, propriétaire
+
                     // Fallback d'assignation géographique
                     if (empty($mappedData['quartier_id']) || empty($mappedData['carre_id'])) {
                         $defaultCarre = \App\Models\Parameters\Carre::first();
@@ -206,6 +208,8 @@ class SyncApiController extends Controller
                         'proprietaire_telephone' => $maisonData['proprietaire_telephone'] ?? $maisonData['proprietaireTelephone'] ?? null,
                         'statut' => \App\Enums\MaisonStatut::SOUMIS,
                     ];
+
+                    if (($writeCheck = app(\App\Services\Authorization\RecordWriteAuthorization::class)->canWriteSyncRecord(auth()->user(), Maison::class, $id, $maisonData['quartier_id'] ?? $maisonData['quartierId'] ?? null, $mappedData['carre_id']))->denied()) { throw new Exception($writeCheck->message); } // SEC-004 (a03) : rôle, DEC-041, périmètre, propriétaire
 
                     $maison->fill($mappedData);
 
@@ -327,6 +331,8 @@ class SyncApiController extends Controller
                     $mappedData['quartier_id'] = $opData['quartierId'] ?? $opData['quartier_id'] ?? null;
                     $mappedData['gps_latitude'] = $opData['gpsLatitude'] ?? $opData['gps_latitude'] ?? null;
                     $mappedData['gps_longitude'] = $opData['gpsLongitude'] ?? $opData['gps_longitude'] ?? null;
+
+                    if (($writeCheck = app(\App\Services\Authorization\RecordWriteAuthorization::class)->canWriteSyncRecord(auth()->user(), Operateur::class, $id, $mappedData['quartier_id'], $mappedData['carre_id']))->denied()) { throw new Exception($writeCheck->message); } // SEC-004 (a03) : rôle, DEC-041, périmètre, propriétaire
 
                     // Fallback geographical info
                     if (empty($mappedData['carre_id'])) {
