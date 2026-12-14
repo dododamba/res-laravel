@@ -108,7 +108,8 @@ class PaiementTaxeController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'taxe_operateur_id' => 'required|exists:taxe_operateurs,id',
+            // BE-037 / DEC-051 b : une créance supprimée n'est pas encaissable (avant : 404 via findOrFail).
+            'taxe_operateur_id' => ['required', Rule::exists('taxe_operateurs', 'id')->whereNull('deleted_at')],
             'montant' => 'required|numeric|min:1',
             'mode_paiement' => ['required', 'string', Rule::enum(ModePaiement::class)], // BE-009
             'date_paiement' => 'required|date',
@@ -117,6 +118,8 @@ class PaiementTaxeController extends Controller
             'agent_id' => 'nullable|exists:agents,id',
             'observation' => 'nullable|string',
             'justificatif' => 'nullable|file|mimes:pdf,jpeg,png,webp|max:5120',
+        ], [
+            'taxe_operateur_id.exists' => 'Cette créance est introuvable ou a été supprimée : aucun encaissement n\'est possible.',
         ]);
 
         $data = $request->all();

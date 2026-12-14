@@ -7,7 +7,6 @@ use App\Models\Taxe;
 use App\Models\TaxeOperateur;
 use App\Services\TaxAssignmentService;
 use Carbon\Carbon;
-use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Tests\Feature\Sync\Concerns\SyncFixtures;
@@ -64,11 +63,6 @@ class Be037SoftDeletedAssessmentTest extends TestCase
         $r = $this->resultFor($res, $op['uuid']);
 
         $operateur = Operateur::withoutGlobalScopes()->find($op['uuid']);
-        if (($r['status'] ?? null) === 'rejected' && ($r['reason'] ?? null) === 'server_error') {
-            $this->markTestIncomplete('BE-037 (OPEN) reproduit : renvoi /sync rejeté server_error (adresse en base : '
-                .var_export($operateur?->adresse, true).') ; '.json_encode($r, JSON_UNESCAPED_UNICODE));
-        }
-
         $this->assertContains($r['status'], ['accepted', 'incomplete'], json_encode($r));
         $this->assertSame('TEST_Nouvelle adresse', $operateur->adresse);
         $this->assertSame(1, TaxeOperateur::withTrashed()->where('operateur_id', $op['uuid'])->count(), 'pas de recréation (DEC-051 b)');
@@ -84,12 +78,7 @@ class Be037SoftDeletedAssessmentTest extends TestCase
         $service = app(TaxAssignmentService::class);
         $service->assignTaxToOperateur($op, $this->patente, 2026)->delete();
 
-        try {
-            $service->autoAssignTaxesForOperateur($op, 2026);
-        } catch (QueryException $e) {
-            $this->assertStringContainsStringIgnoringCase('unique', $e->getMessage());
-            $this->markTestIncomplete('BE-037 (OPEN) reproduit : '.Str::limit($e->getMessage(), 220));
-        }
+        $service->autoAssignTaxesForOperateur($op, 2026);
 
         $this->assertSame(1, TaxeOperateur::withTrashed()->where('operateur_id', $op->id)->count(), 'pas de recréation (DEC-051 b)');
     }

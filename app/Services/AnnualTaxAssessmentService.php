@@ -93,8 +93,9 @@ class AnnualTaxAssessmentService
             ]);
         }
 
-        // Aucun index unique (operateur, taxe, exercice) en base : deux lancements simultanés pourraient
-        // créer des doublons. Le verrou sérialise les exécutions pour un même exercice.
+        // Le verrou sérialise les exécutions pour un même exercice. L'index unique DB-023 (operateur, taxe,
+        // exercice) protège en plus contre une création concurrente par un autre chemin (sync, encaissement,
+        // ou cache de verrou non partagé) : la créance refusée est comptée « déjà présente » (BE-037).
         $lock = Cache::lock('fiscal:creances-annuelles:'.$anneeFiscale, 600);
 
         try {
@@ -174,8 +175,11 @@ class AnnualTaxAssessmentService
                                 continue;
                             }
 
-                            $this->assignment->createAssessment($operateur, $taxe, $anneeFiscale);
-                            $summary['creees']++;
+                            if ($this->assignment->createAssessmentIfAbsent($operateur, $taxe, $anneeFiscale)) {
+                                $summary['creees']++;
+                            } else {
+                                $summary['deja_presentes']++; // BE-037 : créée entre-temps (index DB-023)
+                            }
                         }
 
                         if ($applicable === 0) {

@@ -111,6 +111,12 @@ class TaxPaymentService
                     if ($taxe) {
                         $anneeFiscale = (int) ($data['periode_fiscale'] ?? date('Y'));
                         $assignedModel = $this->assignmentService->assignTaxToOperateur($operateur, $taxe, $anneeFiscale);
+                        if (! $assignedModel) {
+                            // BE-037 / DEC-051 b : créance de l'exercice supprimée → ni recréée, ni encaissable.
+                            throw ValidationException::withMessages([
+                                'taxe_operateur_id' => 'La créance de cette taxe pour l\'exercice '.$anneeFiscale.' a été supprimée : aucun encaissement n\'est possible.',
+                            ]);
+                        }
                         $taxeOp = TaxeOperateur::with(['operateur', 'taxe'])->lockForUpdate()->find($assignedModel->id);
                     }
                 }

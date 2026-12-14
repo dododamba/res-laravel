@@ -2,9 +2,11 @@
 
 namespace App\Services;
 
+use App\Enums\TaxeStatut;
 use App\Models\Operateur;
 use App\Models\Taxe;
 use App\Models\TaxeOperateur;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -29,7 +31,10 @@ class TaxAssignmentService
             foreach ($activeTaxes as $taxe) {
                 if ($this->isTaxApplicableToOperateur($taxe, $operateur)) {
                     $taxeOp = $this->assignTaxToOperateur($operateur, $taxe, $anneeFiscale);
-                    $assigned[] = $taxeOp;
+                    // BE-037 / DEC-051 b : créance supprimée pour l'exercice → ni recréée, ni renvoyée.
+                    if ($taxeOp !== null) {
+                        $assigned[] = $taxeOp;
+                    }
                 }
             }
         });
@@ -57,6 +62,7 @@ class TaxAssignmentService
         if ($taxe->code === 'LIC-BOIS') {
             $catNom = Str::lower($operateur->categorie?->nom ?? '');
             $opNom = Str::lower($operateur->nom_commercial ?? '');
+
             return Str::contains($catNom, ['boisson', 'bar', 'maquis', 'restaurant', 'nuit', 'hôtellerie']) ||
                    Str::contains($opNom, ['bar', 'maquis', 'lounge', 'resto', 'cave', 'pub', 'club']);
         }
@@ -64,6 +70,7 @@ class TaxAssignmentService
         // 3. Occupation du domaine public
         if ($taxe->code === 'ODP-TERR') {
             $catNom = Str::lower($operateur->categorie?->nom ?? '');
+
             return Str::contains($catNom, ['marché', 'kiosque', 'terrasse', 'vendeur', 'restauration', 'artisanat']);
         }
 
@@ -76,11 +83,12 @@ class TaxAssignmentService
         // 5. Droits de place & Stationnement
         if ($taxe->code === 'TAX-STAT') {
             $catNom = Str::lower($operateur->categorie?->nom ?? '');
+
             return Str::contains($catNom, ['transport', 'logistique', 'garage', 'parking', 'marché']);
         }
 
         // 6. Règle générique via le champ JSON regles_affectation si présent
-        if (!empty($taxe->regles_affectation)) {
+        if (! empty($taxe->regles_affectation)) {
             $rules = $taxe->regles_affectation;
             if (isset($rules['categories']) && is_array($rules['categories'])) {
                 if (in_array($operateur->categorie_id, $rules['categories'])) {
@@ -99,36 +107,76 @@ class TaxAssignmentService
 
     /**
      * Crée ou met à jour l'affectation d'une taxe à un opérateur.
+     *
+     * BE-037 / DEC-051 b : la recherche inclut les créances supprimées logiquement. Une créance supprimée
+     * pour (opérateur, taxe, exercice) n'est ni recréée ni restaurée : la méthode renvoie alors null
+     * (l'index unique DB-023 interdirait de toute façon une seconde ligne). Création concurrente refusée
+     * par ce même index → la créance créée par l'autre traitement est renvoyée (jamais d'erreur SQL).
      */
-    public function assignTaxToOperateur(Operateur $operateur, Taxe $taxe, ?int $anneeFiscale = null): TaxeOperateur
+    public function assignTaxToOperateur(Operateur $operateur, Taxe $taxe, ?int $anneeFiscale = null): ?TaxeOperateur
     {
         $anneeFiscale ??= self::currentFiscalYear();
 
-        $existing = TaxeOperateur::where('operateur_id', $operateur->id)
-            ->where('taxe_id', $taxe->id)
-            ->where('annee_fiscale', $anneeFiscale)
-            ->first();
+        $existing = $this->findAssessment($operateur, $taxe, $anneeFiscale);
+
+        if ($existing?->trashed()) {
+            return null;
+        }
 
         if ($existing) {
             // Si la taxe est déjà soldée, on ne réinitialise pas le montant dû.
             // BE-019 : la créance d'un exercice passé garde le montant fixé à l'époque (plus de
             // recalcul rétroactif au tarif ou à l'effectif d'aujourd'hui) ; seul son solde/statut est mis à jour.
-            if (!$existing->est_solde) {
+            if (! $existing->est_solde) {
                 if ((int) $existing->annee_fiscale >= self::currentFiscalYear()) {
                     $existing->montant_attendu = $this->calculationService->calculateAmountForOperateur($taxe, $operateur);
                 }
                 $this->calculationService->updateTaxeOperateurStatus($existing);
             }
+
             return $existing;
         }
 
-        return $this->createAssessment($operateur, $taxe, $anneeFiscale);
+        $created = $this->createAssessmentIfAbsent($operateur, $taxe, $anneeFiscale);
+        if ($created) {
+            return $created;
+        }
+
+        // Créée entre-temps par un autre traitement : on la renvoie telle quelle (sauf si supprimée).
+        $concurrent = $this->findAssessment($operateur, $taxe, $anneeFiscale);
+
+        return $concurrent && ! $concurrent->trashed() ? $concurrent : null;
+    }
+
+    /** Créance (opérateur, taxe, exercice), supprimées logiquement comprises (clé de l'index unique DB-023). */
+    public function findAssessment(Operateur $operateur, Taxe $taxe, int $anneeFiscale): ?TaxeOperateur
+    {
+        return TaxeOperateur::withTrashed()
+            ->where('operateur_id', $operateur->id)
+            ->where('taxe_id', $taxe->id)
+            ->where('annee_fiscale', $anneeFiscale)
+            ->first();
+    }
+
+    /**
+     * BE-037 : crée la créance, ou renvoie null si l'index unique DB-023 la refuse (ligne créée entre-temps
+     * par un traitement concurrent, ou ligne supprimée logiquement). L'insertion est faite dans un point de
+     * sauvegarde (transaction imbriquée) : l'échec n'annule pas la transaction de l'appelant.
+     */
+    public function createAssessmentIfAbsent(Operateur $operateur, Taxe $taxe, int $anneeFiscale): ?TaxeOperateur
+    {
+        try {
+            return DB::transaction(fn () => $this->createAssessment($operateur, $taxe, $anneeFiscale));
+        } catch (UniqueConstraintViolationException) {
+            return null;
+        }
     }
 
     /**
      * Crée une créance (TaxeOperateur) pour l'exercice donné, au tarif et selon les règles de calcul
      * actuelles (montant, date limite). N'effectue AUCUN contrôle d'existence : l'appelant s'en charge
-     * (assignTaxToOperateur, AnnualTaxAssessmentService).
+     * (assignTaxToOperateur, AnnualTaxAssessmentService). Lève UniqueConstraintViolationException si la
+     * créance existe déjà (index DB-023) : préférer createAssessmentIfAbsent().
      */
     public function createAssessment(Operateur $operateur, Taxe $taxe, int $anneeFiscale): TaxeOperateur
     {
@@ -146,7 +194,7 @@ class TaxAssignmentService
             'montant_paye' => 0,
             'reste_a_payer' => $montantAttendu,
             'date_limite' => $dueDate,
-            'statut' => \App\Enums\TaxeStatut::A_PAYER,
+            'statut' => TaxeStatut::A_PAYER,
         ]);
 
         return $this->calculationService->updateTaxeOperateurStatus($taxeOp);
