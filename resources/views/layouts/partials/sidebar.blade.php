@@ -1,9 +1,14 @@
+@php
+    // SEC-028 : tant que le mot de passe doit être changé, toutes les routes sauf profil/paramètres/déconnexion
+    // redirigent vers /settings : on n'affiche donc pas le menu de navigation.
+    $navRestricted = (bool) auth()->user()?->must_change_password;
+@endphp
 <!--begin::Sidebar-->
 <div id="kt_app_sidebar" class="app-sidebar flex-column" data-kt-drawer="true" data-kt-drawer-name="app-sidebar" data-kt-drawer-activate="{default: true, lg: false}" data-kt-drawer-overlay="true" data-kt-drawer-width="225px" data-kt-drawer-direction="start" data-kt-drawer-toggle="#kt_app_sidebar_mobile_toggle">
 
     <!--begin::Logo-->
     <div class="app-sidebar-logo px-6 d-flex align-items-center gap-3" id="kt_app_sidebar_logo">
-        <a href="{{ route('dashboard') }}" class="d-flex align-items-center gap-3 text-decoration-none w-100">
+        <a href="{{ $navRestricted ? route('profile.edit') : route('dashboard') }}" class="d-flex align-items-center gap-3 text-decoration-none w-100">
             <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-white p-1 flex-shrink-0" style="width: 38px; height: 38px;">
                 <img src="{{ asset('logo.png') }}" class="w-100 h-100" style="object-fit: contain;" alt="Logo Mairie 3ᵉ Arrondissement" />
             </span>
@@ -21,6 +26,20 @@
 
             <!--begin::Menu-->
             <div class="menu menu-column menu-rounded menu-sub-indention px-3" id="kt_app_sidebar_menu" data-kt-menu="true" data-kt-menu-expand="false">
+
+                @if($navRestricted)
+                <div class="menu-item">
+                    <a class="menu-link {{ request()->routeIs('profile.edit') ? 'active' : '' }}" href="{{ route('profile.edit') }}" @if(request()->routeIs('profile.edit')) aria-current="page" @endif>
+                        <span class="menu-icon"><i class="fas fa-key fs-4" aria-hidden="true"></i></span>
+                        <span class="menu-title">Changer mon mot de passe</span>
+                    </a>
+                </div>
+                <div class="menu-item">
+                    <div class="menu-content">
+                        <span class="text-gray-500 fs-8">Les autres rubriques seront accessibles après le changement de votre mot de passe.</span>
+                    </div>
+                </div>
+                @else
 
                 <!-- Tableau de bord -->
                 <div class="menu-item">
@@ -281,6 +300,8 @@
                     </div>
                 </div>
                 @endcan
+
+                @endif
 
             </div>
             <!--end::Menu-->

@@ -17,11 +17,28 @@
 @endsection
 
 @section('content')
+@php
+    // SEC-028 : changement de mot de passe imposé (must_change_password), uniquement en édition de soi (/settings).
+    $forcePasswordChange = isset($isSelfEdit) && $isSelfEdit && (bool) auth()->user()?->must_change_password;
+@endphp
 <div class="card card-flush shadow-sm">
     <div class="card-body">
+        @if($forcePasswordChange)
+            <div class="alert bg-light-warning border border-warning d-flex align-items-start p-5 mb-8 rounded" role="alert">
+                <i class="fas fa-key fs-2hx text-warning me-4" aria-hidden="true"></i>
+                <div class="d-flex flex-column">
+                    <h2 class="fw-bold text-gray-900 mb-1 fs-6">Changement de mot de passe requis</h2>
+                    <span class="text-gray-700 fw-semibold">Votre mot de passe a été défini par un administrateur. Choisissez un nouveau mot de passe pour accéder au back-office.</span>
+                </div>
+            </div>
+        @endif
         <form method="POST" action="{{ isset($isSelfEdit) && $isSelfEdit ? route('profile.update') : route('user.update', $user) }}" enctype="multipart/form-data" class="form">
             @csrf
             @method('PUT')
+
+            @if($forcePasswordChange)
+                @include('user.partials.password-fields', ['forcePasswordChange' => true])
+            @endif
 
             <!-- Section 1 : Informations civiles -->
             <div class="mb-8">
@@ -151,28 +168,10 @@
                 @endif
             </div>
 
-            <!-- Section 4 : Sécurité (Modification Mot de Passe optionnelle) -->
-            <div class="mb-8">
-                <h5 class="text-danger fw-bold mb-4"><i class="fas fa-lock text-danger me-2"></i>4. Sécurité (Modification optionnelle du Mot de Passe)</h5>
-                <p class="text-muted fs-7 mb-4">Laissez les champs ci-dessous **vides** si vous ne souhaitez pas modifier votre mot de passe de connexion.</p>
-
-                <div class="row g-9">
-                    <!-- Nouveau mot de passe -->
-                    <div class="col-md-6 fv-row">
-                        <label class="fs-6 fw-semibold mb-2">Nouveau mot de passe</label>
-                        <input type="password" name="password" class="form-control form-control-solid @error('password') is-invalid @enderror" placeholder="Saisir un nouveau mot de passe" autocomplete="new-password" />
-                        @error('password')
-                            <div class="invalid-feedback">{{ $message }}</div>
-                        @enderror
-                    </div>
-
-                    <!-- Confirmation -->
-                    <div class="col-md-6 fv-row">
-                        <label class="fs-6 fw-semibold mb-2">Confirmer le mot de passe</label>
-                        <input type="password" name="password_confirmation" class="form-control form-control-solid" placeholder="Ressaisir le mot de passe" />
-                    </div>
-                </div>
-            </div>
+            <!-- Section 4 : Sécurité (Modification Mot de Passe optionnelle) ; placée en tête si changement imposé (SEC-028) -->
+            @unless($forcePasswordChange)
+                @include('user.partials.password-fields', ['forcePasswordChange' => false])
+            @endunless
 
             <!-- Validation Actions -->
             <div class="d-flex justify-content-end gap-5 pt-4">

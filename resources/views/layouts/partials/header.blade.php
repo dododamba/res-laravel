@@ -60,11 +60,14 @@
                     </div>
 
                     <!--Activités-->
+                    {{-- SEC-028 : masqué tant que le mot de passe doit être changé (la route redirigerait vers /settings). --}}
+                    @if(! auth()->user()?->must_change_password)
                     @can('AUDIT_VIEW')
                         <div class="menu-item px-5">
                             <a href="{{ route('audit.index') }}" class="menu-link px-5">Journal d'activités</a>
                         </div>
                     @endcan
+                    @endif
 
                     <!--Paramètres-->
                     <div class="menu-item px-5">

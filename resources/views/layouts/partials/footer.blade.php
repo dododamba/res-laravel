@@ -11,9 +11,12 @@
 
         <!--begin::Menu-->
         <ul class="menu menu-gray-600 menu-hover-primary fw-semibold order-1">
+            {{-- SEC-028 : masqué tant que le mot de passe doit être changé. --}}
+            @if(! auth()->user()?->must_change_password)
             <li class="menu-item">
                 <a href="{{ route('dashboard') }}" class="menu-link px-2">Tableau de bord</a>
             </li>
+            @endif
             <li class="menu-item">
                 <a href="{{ route('profile.show') }}" class="menu-link px-2">Mon profil</a>
             </li>
