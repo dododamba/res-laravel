@@ -3,6 +3,7 @@
 namespace App\Services\Census;
 
 use App\Enums\EntrepriseTaille;
+use App\Models\Operateur;
 use App\Models\Parameters\Assainissement;
 use App\Models\Parameters\Avenue;
 use App\Models\Parameters\BesoinPrioritaire;
@@ -268,12 +269,60 @@ class RecordCompletenessService
     // Opérateur économique
     // =====================================================================================
 
+    /** Clés du corps qui renseignent le promoteur (champs séparés, ou texte libre « promoteur »). */
+    private const OPERATEUR_PROMOTEUR_KEYS = ['promoteur_nom', 'promoteurNom', 'promoteur_prenom', 'promoteurPrenom', 'promoteur'];
+
+    private const OPERATEUR_EFFECTIF_KEYS = ['effectif', 'effectif_total', 'effectifTotal'];
+
+    /**
+     * Opérateur : colonne → clés du corps qui la renseignent (alias camelCase / snake_case). Sert à lire la
+     * valeur ET, pour une mise à jour (BE-043), à savoir si le champ a été transmis.
+     */
+    private const OPERATEUR_KEYS = [
+        'nom_commercial' => ['nomCommercial', 'nom_commercial'],
+        'nom_entreprise' => ['raisonSociale', 'nomEntreprise', 'nom_entreprise'],
+        'promoteur_nom' => self::OPERATEUR_PROMOTEUR_KEYS,
+        'promoteur_prenom' => self::OPERATEUR_PROMOTEUR_KEYS,
+        'promoteur_sexe' => ['promoteur_sexe', 'promoteurSexe'],
+        'telephone' => ['telephone'],
+        'telephone_secondaire' => ['telephone_secondaire', 'telephoneSecondaire'],
+        'email' => ['email'],
+        'adresse' => ['adresse'],
+        'numero_porte' => ['numero_porte', 'numeroPorte'],
+        'rccm' => ['rccm'],
+        'nif' => ['nif'],
+        'quartier_id' => ['quartier_id', 'quartierId'],
+        'carre_id' => ['carre_id', 'carreId'],
+        'categorie_id' => ['categorie_id', 'categorieId', 'categorie'],
+        'secteur_id' => ['secteur_id', 'secteurId', 'secteurActiviteId', 'secteurActivite'],
+        'effectif_total' => self::OPERATEUR_EFFECTIF_KEYS,
+        'effectif_hommes' => ['effectif_hommes', 'effectifHommes'],
+        'effectif_femmes' => ['effectif_femmes', 'effectifFemmes'],
+        'effectif_permanents' => ['effectif_permanents', 'effectifPermanents'],
+        'effectif_temporaires' => ['effectif_temporaires', 'effectifTemporaires'],
+        'taille' => self::OPERATEUR_EFFECTIF_KEYS, // déduite de l'effectif
+        'situation_fiscale' => ['situationFiscale', 'situation_fiscale'],
+        'statut_local' => ['statutLocal', 'statut_local'],
+        'date_creation_activite' => ['dateCreation', 'date_creation_activite'],
+        'gps_latitude' => ['gps_latitude', 'gpsLatitude'],
+        'gps_longitude' => ['gps_longitude', 'gpsLongitude'],
+        'gps_precision' => ['gps_precision', 'gpsPrecision'],
+        'gps_date_capture' => ['gps_date_capture', 'gpsDateCapture'],
+    ];
+
     /**
      * @param  array<string, mixed>  $payload  fiche opérateur (format mobile ou API)
+     * @param  Operateur|null  $existing  BE-043 — opérateur déjà enregistré que la fiche met à jour (push /sync
+     *                                    avec la même uuid). Un champ ABSENT du corps (aucune de ses clés
+     *                                    transmise) garde alors la valeur du serveur au lieu de NULL, et n'est
+     *                                    pas compté manquant s'il est connu du serveur. Un champ transmis vide
+     *                                    ou null reste traité comme avant (NULL). Sans `$existing` (création,
+     *                                    API /operateurs) : comportement inchangé.
      */
-    public function normalizeOperateur(array $payload): NormalizedRecord
+    public function normalizeOperateur(array $payload, ?Operateur $existing = null): NormalizedRecord
     {
         $errors = [];
+        $k = self::OPERATEUR_KEYS;
 
         // Promoteur : champs séparés si fournis, sinon « promoteur » (texte libre du mobile) découpé au
         // premier espace (prénom puis nom, découpage historique). Un seul mot → prénom seul, nom inconnu.
@@ -286,36 +335,45 @@ class RecordCompletenessService
             $promoteurNom = $parts[1] ?? null;
         }
 
-        $effectif = $this->integer($payload, ['effectif', 'effectif_total', 'effectifTotal'], 'effectif_total', $errors, 0);
+        $effectif = $this->integer($payload, $k['effectif_total'], 'effectif_total', $errors, 0);
 
         $attributes = [
-            'nom_commercial' => $this->text($payload, ['nomCommercial', 'nom_commercial']),
-            'nom_entreprise' => $this->text($payload, ['raisonSociale', 'nomEntreprise', 'nom_entreprise']),
+            'nom_commercial' => $this->text($payload, $k['nom_commercial']),
+            'nom_entreprise' => $this->text($payload, $k['nom_entreprise']),
             'promoteur_nom' => $promoteurNom,
             'promoteur_prenom' => $promoteurPrenom,
-            'promoteur_sexe' => $this->text($payload, ['promoteur_sexe', 'promoteurSexe']),
-            'telephone' => $this->text($payload, ['telephone']),
-            'telephone_secondaire' => $this->text($payload, ['telephone_secondaire', 'telephoneSecondaire']),
-            'email' => $this->text($payload, ['email']),
-            'adresse' => $this->text($payload, ['adresse']),
-            'numero_porte' => $this->text($payload, ['numero_porte', 'numeroPorte']),
-            'rccm' => $this->text($payload, ['rccm']),
-            'nif' => $this->text($payload, ['nif']),
-            'quartier_id' => $this->text($payload, ['quartier_id', 'quartierId']),
-            'carre_id' => $this->text($payload, ['carre_id', 'carreId']),
-            'categorie_id' => $this->reference($payload, ['categorie_id', 'categorieId', 'categorie'], CategorieOperateur::class, 'categorie_id', $errors),
-            'secteur_id' => $this->reference($payload, ['secteur_id', 'secteurId', 'secteurActiviteId', 'secteurActivite'], Secteur::class, 'secteur_id', $errors),
+            'promoteur_sexe' => $this->text($payload, $k['promoteur_sexe']),
+            'telephone' => $this->text($payload, $k['telephone']),
+            'telephone_secondaire' => $this->text($payload, $k['telephone_secondaire']),
+            'email' => $this->text($payload, $k['email']),
+            'adresse' => $this->text($payload, $k['adresse']),
+            'numero_porte' => $this->text($payload, $k['numero_porte']),
+            'rccm' => $this->text($payload, $k['rccm']),
+            'nif' => $this->text($payload, $k['nif']),
+            'quartier_id' => $this->text($payload, $k['quartier_id']),
+            'carre_id' => $this->text($payload, $k['carre_id']),
+            'categorie_id' => $this->reference($payload, $k['categorie_id'], CategorieOperateur::class, 'categorie_id', $errors),
+            'secteur_id' => $this->reference($payload, $k['secteur_id'], Secteur::class, 'secteur_id', $errors),
             'effectif_total' => $effectif,
             // Répartition connue seulement si transmise (l'ancien code posait hommes = total, femmes = 0).
-            'effectif_hommes' => $this->integer($payload, ['effectif_hommes', 'effectifHommes'], 'effectif_hommes', $errors, 0),
-            'effectif_femmes' => $this->integer($payload, ['effectif_femmes', 'effectifFemmes'], 'effectif_femmes', $errors, 0),
-            'effectif_permanents' => $this->integer($payload, ['effectif_permanents', 'effectifPermanents'], 'effectif_permanents', $errors, 0),
-            'effectif_temporaires' => $this->integer($payload, ['effectif_temporaires', 'effectifTemporaires'], 'effectif_temporaires', $errors, 0),
+            'effectif_hommes' => $this->integer($payload, $k['effectif_hommes'], 'effectif_hommes', $errors, 0),
+            'effectif_femmes' => $this->integer($payload, $k['effectif_femmes'], 'effectif_femmes', $errors, 0),
+            'effectif_permanents' => $this->integer($payload, $k['effectif_permanents'], 'effectif_permanents', $errors, 0),
+            'effectif_temporaires' => $this->integer($payload, $k['effectif_temporaires'], 'effectif_temporaires', $errors, 0),
             'taille' => $effectif === null ? null : $this->taille($effectif),
-            'situation_fiscale' => $this->text($payload, ['situationFiscale', 'situation_fiscale']),
-            'statut_local' => $this->text($payload, ['statutLocal', 'statut_local']),
-            'date_creation_activite' => $this->date($payload, ['dateCreation', 'date_creation_activite'], 'date_creation_activite', $errors),
+            'situation_fiscale' => $this->text($payload, $k['situation_fiscale']),
+            'statut_local' => $this->text($payload, $k['statut_local']),
+            'date_creation_activite' => $this->date($payload, $k['date_creation_activite'], 'date_creation_activite', $errors),
         ] + $this->gps($payload, $errors);
+
+        if ($existing !== null) {
+            // BE-043 : champ absent du corps = valeur du serveur conservée (valeur brute de la colonne).
+            foreach ($attributes as $column => $value) {
+                if (isset($k[$column]) && ! $this->hasKey($payload, $k[$column])) {
+                    $attributes[$column] = $existing->getRawOriginal($column);
+                }
+            }
+        }
 
         // Formulaire mobile opérateur : champs Validators.required.
         $expected = ['nom_commercial', 'promoteur_nom', 'telephone', 'adresse', 'quartier_id', 'carre_id',
@@ -403,6 +461,18 @@ class RecordCompletenessService
         }
 
         return null;
+    }
+
+    /** Au moins une des clés figure dans le corps, quelle que soit sa valeur (vide et null compris). */
+    private function hasKey(array $payload, array $keys): bool
+    {
+        foreach ($keys as $key) {
+            if (array_key_exists($key, $payload)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function hasAny(array $payload, array $keys): bool

@@ -222,7 +222,8 @@ class SyncPushService
         $normalized = match ($type) {
             'menage' => $this->completeness->normalizeRecensement($raw),
             'habitat' => $this->completeness->normalizeMaison($raw),
-            'operateur' => $this->completeness->normalizeOperateur($raw),
+            // BE-043 : mise à jour d'un opérateur existant → champ absent du corps = valeur serveur conservée.
+            'operateur' => $this->completeness->normalizeOperateur($raw, $existing instanceof Operateur ? $existing : null),
         };
         [$documents, $documentErrors] = $type === 'habitat' ? $this->media->prepare($raw['documents'] ?? null) : [[], []];
         $errors = $normalized->errors + $this->extraErrors($type, $normalized) + $documentErrors;
