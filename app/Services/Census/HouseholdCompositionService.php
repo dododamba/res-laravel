@@ -85,7 +85,7 @@ class HouseholdCompositionService
         if ($handicaps->every(fn ($h) => $h !== null)) {
             $counters['nombre_handicapes'] = $handicaps->filter()->count();
         } elseif ($handicaps->every(fn ($h) => $h === null)) {
-            $counters['nombre_handicapes'] = $this->declaredHandicapesFallback($declaredHandicapes);
+            $counters['nombre_handicapes'] = $this->declaredHandicapesFallback($declaredHandicapes, $counters['nombre_personnes']);
         }
 
         $instructionMembers = config('census.menage.instruction_portee') === 'tous'
@@ -189,10 +189,22 @@ class HouseholdCompositionService
         return in_array($sexe, ['M', 'F'], true) ? $sexe : null;
     }
 
-    /** Repli transitoire (DEC-045 d, saisie par membre pas encore livrée sur le mobile). */
-    private function declaredHandicapesFallback(?int $declared): ?int
+    /**
+     * Repli transitoire (DEC-045 d, saisie par membre pas encore livrée sur le mobile).
+     * BE-038 / DEC-053 : un nombre déclaré supérieur au nombre de personnes calculé est incohérent → NULL
+     * (inconnu, la fiche devient incomplète). Jamais de plafonnement (DEC-019), jamais de rejet.
+     * Sans membre, le nombre de personnes est inconnu : pas de borne applicable.
+     */
+    private function declaredHandicapesFallback(?int $declared, ?int $nombrePersonnes = null): ?int
     {
-        return config('census.menage.handicap_repli_declare', false) ? $declared : null;
+        if (! config('census.menage.handicap_repli_declare', false) || $declared === null) {
+            return null;
+        }
+        if ($nombrePersonnes !== null && $declared > $nombrePersonnes) {
+            return null;
+        }
+
+        return $declared;
     }
 
     private function handicape(array|MembreMenage $member): ?bool

@@ -177,7 +177,7 @@ class Dec047Dec051EdgeCasesTest extends TestCase
     /**
      * DB-005 / DEC-050 (1) — BE-038 (OPEN) : le nombre déclaré par le ménage, utilisé en repli, n'est pas borné par
      * le nombre de membres. Attendu : jamais plus de personnes handicapées que de personnes (valeur refusée ou inconnue).
-     * Le test passe automatiquement en vert quand BE-038 sera corrigé ; tant que le défaut est observé il est INCOMPLET.
+     * BE-038 corrigé (DEC-053, a01) : la branche markTestIncomplete a été retirée, toute régression fait échouer le test.
      */
     public function test_be038_repli_handicap_ne_depasse_jamais_le_nombre_de_personnes(): void
     {
@@ -190,13 +190,6 @@ class Dec047Dec051EdgeCasesTest extends TestCase
 
         $this->syncPush($this->agentUser, ['menages' => [$m]])->assertOk();
         $rec = Recensement::withoutGlobalScopes()->find($m['uuid']);
-
-        if ($rec !== null && $rec->nombre_handicapes !== null && $rec->nombre_handicapes > $rec->nombre_personnes) {
-            $this->markTestIncomplete(sprintf(
-                'BE-038 (OPEN) reproduit : nombre_handicapes=%d pour nombre_personnes=%d (repli handicap déclaré non borné).',
-                $rec->nombre_handicapes, $rec->nombre_personnes,
-            ));
-        }
 
         $this->assertTrue($rec === null || $rec->nombre_handicapes === null || $rec->nombre_handicapes <= $rec->nombre_personnes);
     }
