@@ -61,6 +61,9 @@ class Maison extends Model implements HasMedia
         // DB-005 : champs mobiles auparavant perdus
         'titre_foncier',
         'permis_construire',
+        // DEC-019 : fiche incomplète
+        'est_incomplet',
+        'champs_manquants',
     ];
 
     protected $casts = [
@@ -80,6 +83,9 @@ class Maison extends Model implements HasMedia
         'version' => 'integer',
         'client_updated_at' => 'datetime',
         'synced_at' => 'datetime',
+        // DEC-019 : fiche incomplète
+        'est_incomplet' => 'boolean',
+        'champs_manquants' => 'array',
     ];
 
     protected static function booted()

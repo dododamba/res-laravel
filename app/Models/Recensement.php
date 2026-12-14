@@ -63,6 +63,9 @@ class Recensement extends Model
         'version' => 'integer',
         'client_updated_at' => 'datetime',
         'synced_at' => 'datetime',
+        // DEC-019 : fiche incomplète
+        'est_incomplet' => 'boolean',
+        'champs_manquants' => 'array',
     ];
 
     /**

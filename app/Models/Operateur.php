@@ -44,6 +44,9 @@ class Operateur extends Model implements HasMedia
         'client_updated_at' => 'datetime',
         'synced_at' => 'datetime',
         'date_creation_activite' => 'date',
+        // DEC-019 : fiche incomplète
+        'est_incomplet' => 'boolean',
+        'champs_manquants' => 'array',
     ];
 
     public function registerMediaCollections(): void
