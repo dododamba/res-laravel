@@ -132,7 +132,8 @@ class TaxPaymentService
             $lng = $data['longitude'] ?? $data['gps_longitude'] ?? null;
             $acc = $data['precision_gps'] ?? $data['gps_accuracy'] ?? null;
             $alt = $data['altitude'] ?? $data['gps_altitude'] ?? null;
-            $per = $data['periode_fiscale'] ?? $data['periode'] ?? date('Y');
+            // BE-041 / DEC-069 : période = exercice de la créance imputée (jamais l'année du jour).
+            $per = $this->periodOfAssessment($data, $taxeOp);
             $dev = $data['device_id'] ?? null;
 
             // ─── Création du paiement ─────────────────────────────────────────
@@ -318,6 +319,25 @@ class TaxPaymentService
         }
 
         return TaxeOperateur::with('taxe')->lockForUpdate()->findOrFail($taxeOp->id)->setRelation('operateur', $operateur);
+    }
+
+    /**
+     * BE-041 / DEC-069 : période enregistrée du paiement (colonne `periode`, reprise dans l'audit).
+     * C'est l'exercice de la créance imputée ; une période transmise n'est conservée que si elle
+     * appartient à cet exercice (même année en tête : « 2025 », ou plus fine « 2025-T1 »).
+     * Créance sans exercice connu : comportement antérieur (période transmise, à défaut année du jour).
+     */
+    private function periodOfAssessment(array $data, TaxeOperateur $taxeOp): string
+    {
+        $transmise = $data['periode_fiscale'] ?? $data['periode'] ?? null;
+        $transmise = is_scalar($transmise) ? trim((string) $transmise) : '';
+        $exercice = (int) $taxeOp->annee_fiscale;
+
+        if ($exercice <= 0) {
+            return $transmise !== '' ? $transmise : date('Y');
+        }
+
+        return $transmise !== '' && (int) $transmise === $exercice ? $transmise : (string) $exercice;
     }
 
     /**
