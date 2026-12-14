@@ -262,10 +262,11 @@ class TaxPaymentService
                 throw $refus('Identifiant de créance invalide.');
             }
 
-            $taxeOp = TaxeOperateur::withTrashed()->with(['operateur', 'taxe'])->lockForUpdate()->find((string) $taxeOpId);
+            $taxeOp = TaxeOperateur::withTrashed()->with('taxe')->lockForUpdate()->find((string) $taxeOpId);
             if (! $taxeOp) {
                 throw $refus('Créance introuvable : le paiement doit désigner une créance existante (taxe_operateur_id).');
             }
+            $this->loadOperateurWithArchived($taxeOp);
             // SEC-029 : zone de l'encaisseur d'abord — hors périmètre, la réponse est 403 quel que soit
             // l'état de la créance (encaissable, soldée, supprimée) ou l'opérateur transmis.
             $this->writeAuthorization->canCollectFor($actor, $taxeOp->operateur)->throwIfDenied();
@@ -289,7 +290,10 @@ class TaxPaymentService
             throw $refus('Créance non identifiée : transmettre taxe_operateur_id, ou operateur_id et selected_tax_type_id (identifiant exact de la taxe).');
         }
 
-        $operateur = Operateur::where('id', $operateurId)->orWhere('uuid', $operateurId)->first();
+        // BE-042 / DEC-062 : opérateur archivé compris — son arriéré reste encaissable, mêmes règles.
+        $operateur = Operateur::withTrashed()
+            ->where(fn ($q) => $q->where('id', $operateurId)->orWhere('uuid', $operateurId))
+            ->first();
         if (! $operateur) {
             throw $refus('Opérateur introuvable : impossible d\'identifier la créance.');
         }
@@ -313,7 +317,17 @@ class TaxPaymentService
             throw $refus('La créance de cette taxe pour l\'exercice '.$anneeFiscale.' a été supprimée : aucun encaissement n\'est possible.');
         }
 
-        return TaxeOperateur::with(['operateur', 'taxe'])->lockForUpdate()->findOrFail($taxeOp->id);
+        return TaxeOperateur::with('taxe')->lockForUpdate()->findOrFail($taxeOp->id)->setRelation('operateur', $operateur);
+    }
+
+    /**
+     * BE-042 / DEC-062 : opérateur de la créance, ARCHIVÉ compris (la relation `operateur` l'ignore par
+     * défaut : l'agent recevait 403 et l'audit perdait le nom). Le filtre de périmètre du modèle
+     * (UserRecordFilterScope) reste appliqué ; opérateur introuvable → relation nulle → 403 pour un agent.
+     */
+    private function loadOperateurWithArchived(TaxeOperateur $taxeOp): TaxeOperateur
+    {
+        return $taxeOp->setRelation('operateur', $taxeOp->operateur()->withTrashed()->first());
     }
 
     /**
@@ -330,9 +344,10 @@ class TaxPaymentService
             return;
         }
 
-        $taxeOp = TaxeOperateur::withTrashed()->with('operateur')->find($existing->taxe_operateur_id);
+        $taxeOp = TaxeOperateur::withTrashed()->find($existing->taxe_operateur_id);
+        $operateur = $taxeOp ? $this->loadOperateurWithArchived($taxeOp)->operateur : null;
 
-        $this->writeAuthorization->canCollectFor($actor, $taxeOp?->operateur)->throwIfDenied();
+        $this->writeAuthorization->canCollectFor($actor, $operateur)->throwIfDenied();
     }
 
     /**
