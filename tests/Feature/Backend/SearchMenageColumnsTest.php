@@ -90,7 +90,7 @@ class SearchMenageColumnsTest extends TestCase
 
         $searchQueries = array_values(array_filter(
             $queries,
-            fn (array $q) => preg_match('/from "(recensements|maisons|operateurs)"/', $q['query']) === 1
+            fn (array $q) => preg_match('/from [`"](recensements|maisons|operateurs)[`"]/', $q['query']) === 1
                 && str_contains($q['query'], ' like ')
         ));
         $this->assertNotEmpty($searchQueries, 'Aucune requête de recherche capturée.');
@@ -98,7 +98,7 @@ class SearchMenageColumnsTest extends TestCase
 
         foreach ($searchQueries as $q) {
             $sql = $q['query'];
-            preg_match_all('/(?:from|join)\s+"([a-z0-9_]+)"/i', $sql, $m);
+            preg_match_all('/(?:from|join)\s+[`"]([a-z0-9_]+)[`"]/i', $sql, $m);
             $tables = array_unique($m[1]);
             $tablesSeen = array_merge($tablesSeen, $tables);
 
@@ -108,7 +108,8 @@ class SearchMenageColumnsTest extends TestCase
                 $allowed = array_merge($allowed, Schema::getColumnListing($table));
             }
 
-            preg_match_all('/"([a-z0-9_]+)"/i', $sql, $ids);
+            // Identifiants entre guillemets doubles (SQLite) ou accents graves (MySQL/MariaDB).
+            preg_match_all('/[`"]([a-z0-9_]+)[`"]/i', $sql, $ids);
             foreach (array_unique($ids[1]) as $identifier) {
                 $this->assertContains(
                     $identifier,
