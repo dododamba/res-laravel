@@ -25,6 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'admin.api' => \App\Http\Middleware\AdminApiMiddleware::class,
             'account.active' => \App\Http\Middleware\EnsureAccountIsActive::class,
+            'account.active.web' => \App\Http\Middleware\EnsureWebSessionIsActive::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

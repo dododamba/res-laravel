@@ -38,7 +38,8 @@ Route::middleware('guest')->group(function () {
 });
 
 // 2. Espace d'administration Web sécurisé (Session-based)
-Route::middleware(['auth', 'middleware' => ThemeLayoutMiddleware::class])->group(function () {
+// SEC-025 : account.active.web réévalue l'état du compte (utilisateur ET agent) à chaque requête.
+Route::middleware(['auth', 'account.active.web', 'middleware' => ThemeLayoutMiddleware::class])->group(function () {
 
     // Déconnexion
     Route::post('/logout', [LoginController::class, 'logout'])->name('logout');

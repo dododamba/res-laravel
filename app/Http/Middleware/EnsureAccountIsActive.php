@@ -22,7 +22,7 @@ class EnsureAccountIsActive
     {
         $user = $request->user();
 
-        if ($user && ! $this->isActive($user)) {
+        if ($user && ! self::isAccountActive($user)) {
             $token = $user->currentAccessToken();
             if ($token instanceof PersonalAccessToken) {
                 $token->delete();
@@ -40,7 +40,11 @@ class EnsureAccountIsActive
         return $next($request);
     }
 
-    private function isActive($user): bool
+    /**
+     * Règle unique « compte actif » partagée par l'API, la session web (EnsureWebSessionIsActive)
+     * et la connexion web (Auth/LoginController) — SEC-009, SEC-025.
+     */
+    public static function isAccountActive($user): bool
     {
         // Valeurs explicites seulement : un attribut non chargé n'est pas un refus.
         if ($user->is_active === false || $user->is_active === 0 || $user->is_active === '0') {

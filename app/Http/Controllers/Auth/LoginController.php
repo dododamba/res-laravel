@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\EnsureAccountIsActive;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -88,6 +89,13 @@ class LoginController extends Controller
         }
 
         if (! $user->is_active || $user->status !== 'active') {
+            return back()->withInput($request->only('email'))->withErrors([
+                'email' => 'Votre compte d\'accès est inactif ou suspendu. Veuillez contacter votre administrateur.',
+            ]);
+        }
+
+        // SEC-025 : même règle que l'API (agent suspendu/inactif refusé même si l'utilisateur est actif).
+        if (! EnsureAccountIsActive::isAccountActive($user)) {
             return back()->withInput($request->only('email'))->withErrors([
                 'email' => 'Votre compte d\'accès est inactif ou suspendu. Veuillez contacter votre administrateur.',
             ]);
