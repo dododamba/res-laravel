@@ -54,6 +54,7 @@ class RecensementController extends Controller
      */
     public function create()
     {
+        Gate::authorize('create', Recensement::class); // SEC-024
         $quartiers = Quartier::active()->orderBy('nom')->get();
         $carres = Carre::active()->orderBy('nom')->get();
         $priorites = BesoinPrioritaire::active()->orderBy('ordre_affichage')->get();
@@ -66,6 +67,7 @@ class RecensementController extends Controller
      */
     public function store(SaveRecensementRequest $request)
     {
+        Gate::authorize('create', [Recensement::class, $request->validated('quartier_id'), $request->validated('carre_id')]); // SEC-024 : rôle + zone
         $recensement = DB::transaction(function () use ($request) {
             $rec = new Recensement();
             $rec->fill($request->validated());
@@ -116,6 +118,7 @@ class RecensementController extends Controller
      */
     public function edit(Recensement $recensement)
     {
+        Gate::authorize('update', $recensement); // SEC-024
         $quartiers = Quartier::active()->orderBy('nom')->get();
         $carres = Carre::active()->orderBy('nom')->get();
         $priorites = BesoinPrioritaire::active()->orderBy('ordre_affichage')->get();
@@ -128,6 +131,7 @@ class RecensementController extends Controller
      */
     public function update(SaveRecensementRequest $request, Recensement $recensement)
     {
+        Gate::authorize('update', [$recensement, $request->validated('quartier_id'), $request->validated('carre_id')]); // SEC-024 : rôle + zone + propriétaire
         DB::transaction(function () use ($request, $recensement) {
             $changes = [];
             foreach ($request->validated() as $field => $value) {
@@ -167,6 +171,7 @@ class RecensementController extends Controller
      */
     public function destroy(Recensement $recensement)
     {
+        Gate::authorize('delete', $recensement); // SEC-024 : administrateurs
         $recensement->historiques()->create([
             'action' => 'archivage',
             'details' => ['message' => 'Archivage de la fiche de recensement par l\'administration'],

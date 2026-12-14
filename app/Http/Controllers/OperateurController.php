@@ -12,6 +12,7 @@ use App\Models\Parameters\Quartier;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 
 class OperateurController extends Controller
@@ -92,6 +93,7 @@ class OperateurController extends Controller
      */
     public function create()
     {
+        Gate::authorize('create', Operateur::class); // SEC-024
         $categories = CategorieOperateur::active()->orderBy('nom')->get();
         $campagnes = Campagne::active()->get();
         $quartiers = Quartier::active()->orderBy('nom')->get();
@@ -106,6 +108,7 @@ class OperateurController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate($this->rules());
+        Gate::authorize('create', [Operateur::class, $data['quartier_id'], $data['carre_id']]); // SEC-024 : rôle + zone
 
         // Validation croisée des effectifs (Règles métiers Symfony d'origine)
         $total = (int) $request->input('effectif_total');
@@ -194,6 +197,7 @@ class OperateurController extends Controller
      */
     public function edit(Operateur $operateur)
     {
+        Gate::authorize('update', $operateur); // SEC-024
         $categories = CategorieOperateur::active()->orderBy('nom')->get();
         $campagnes = Campagne::active()->get();
         $quartiers = Quartier::active()->orderBy('nom')->get();
@@ -208,6 +212,7 @@ class OperateurController extends Controller
     public function update(Request $request, Operateur $operateur)
     {
         $data = $request->validate($this->rules($operateur));
+        Gate::authorize('update', [$operateur, $data['quartier_id'], $data['carre_id']]); // SEC-024 : rôle + zone + propriétaire
 
         $total = (int) $request->input('effectif_total');
         $hommes = (int) $request->input('effectif_hommes');
@@ -282,6 +287,7 @@ class OperateurController extends Controller
      */
     public function destroy(Operateur $operateur)
     {
+        Gate::authorize('delete', $operateur); // SEC-024 : administrateurs
         $operateur->historiques()->create([
             'action' => 'archivage',
             'details' => ['message' => 'Archivage de la fiche de l\'opérateur par l\'administration'],
