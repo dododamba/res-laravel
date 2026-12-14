@@ -121,13 +121,12 @@ class SearchApiController extends Controller
             $recensementQuery = Recensement::with(['quartier', 'carre']);
 
             if (!empty($q)) {
+                // DB-006 : colonnes réelles de `recensements` (chef_menage_nom, chef_menage_telephone,
+                // telephone_chef et numero_fiche n'existent pas et provoquaient une erreur SQL).
                 $recensementQuery->where(function ($query) use ($q) {
-                    $query->where('chef_menage_nom', 'like', "%{$q}%")
-                          ->orWhere('chef_nom', 'like', "%{$q}%")
+                    $query->where('chef_nom', 'like', "%{$q}%")
                           ->orWhere('chef_prenom', 'like', "%{$q}%")
-                          ->orWhere('chef_menage_telephone', 'like', "%{$q}%")
-                          ->orWhere('telephone_chef', 'like', "%{$q}%")
-                          ->orWhere('numero_fiche', 'like', "%{$q}%")
+                          ->orWhere('chef_telephone', 'like', "%{$q}%")
                           ->orWhere('adresse', 'like', "%{$q}%");
                 });
             }
@@ -145,7 +144,7 @@ class SearchApiController extends Controller
             $recensements = $recensementQuery->orderBy('created_at', 'desc')->limit(50)->get();
 
             foreach ($recensements as $r) {
-                $chefNomComplet = trim(($r->chef_prenom ?? '') . ' ' . ($r->chef_nom ?? $r->chef_menage_nom ?? 'Inconnu'));
+                $chefNomComplet = trim(($r->chef_prenom ?? '') . ' ' . ($r->chef_nom ?? 'Inconnu'));
 
                 $quartierObj = $r->quartier ? [
                     'id' => $r->quartier->id,
@@ -164,9 +163,9 @@ class SearchApiController extends Controller
                     'type' => 'menage',
                     'type_label' => 'Ménage',
                     'titre' => "Ménage " . ($chefNomComplet ?: 'Anonyme'),
-                    'sous_titre' => "Fiche: " . ($r->numero_fiche ?: substr($r->id, 0, 8)) . " • " . ($r->nombre_personnes ?: 1) . " occupant(s)",
-                    'code_ref' => $r->numero_fiche ?: (string)$r->id,
-                    'telephone' => $r->telephone_chef ?: $r->chef_menage_telephone ?: '',
+                    'sous_titre' => "Fiche: " . substr($r->id, 0, 8) . " • " . ($r->nombre_personnes ?: 1) . " occupant(s)",
+                    'code_ref' => (string) $r->id,
+                    'telephone' => $r->chef_telephone ?: '',
                     'statut' => $statutVal,
                     'quartier' => $quartierObj,
                     'carre' => $carreObj,
