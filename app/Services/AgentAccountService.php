@@ -110,6 +110,7 @@ class AgentAccountService
                 'is_locked' => false,
                 'login_attempts' => 0,
             ]);
+            $user->forceFill(['must_change_password' => true])->save(); // SEC-012 / DB-021 : changement forcé à la 1re connexion
 
             // 2. Association bidirectionnelle
             $agent->user_id = $user->id;

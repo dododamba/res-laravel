@@ -22,7 +22,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('/login', [App\Http\Controllers\Api\v1\AuthApiController::class, 'login'])
             ->middleware('throttle:api-login')
             ->name('auth.login');
-        Route::middleware(['auth:sanctum', 'account.active', 'throttle:api'])->group(function () {
+        // SEC-012 : password.changed laisse passer logout et profil (changement de mot de passe).
+        Route::middleware(['auth:sanctum', 'account.active', 'password.changed', 'throttle:api'])->group(function () {
             // SEC-009 : révocation du jeton courant.
             Route::post('/logout', [App\Http\Controllers\Api\v1\AuthApiController::class, 'logout'])->name('auth.logout');
             Route::get('/profile', [App\Http\Controllers\Api\v1\AuthApiController::class, 'profile'])->name('auth.profile');
@@ -33,7 +34,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     // 2. Routes d'enquêtes sécurisées (requiert un token Sanctum valide d'enquêteur)
     // SEC-010 : 120 requêtes/minute par utilisateur (throttle:api, défini dans bootstrap/app.php).
     // SEC-009 : account.active refuse (401) un compte suspendu/inactif même avec un jeton valide.
-    Route::middleware(['auth:sanctum', 'account.active', 'throttle:api'])->group(function () {
+    // SEC-012 : password.changed → 403 password_change_required tant que le mot de passe initial n'est pas changé.
+    Route::middleware(['auth:sanctum', 'account.active', 'password.changed', 'throttle:api'])->group(function () {
         
         // Endpoints de synchronisation offline/online (Sync)
         Route::post('/sync/pull', [App\Http\Controllers\Api\v1\SyncApiController::class, 'pull'])->name('sync.pull');

@@ -767,6 +767,7 @@ class AdminApiController extends Controller
             
             if ($request->filled('password')) {
                 $user->password = Hash::make($request->input('password'));
+                $user->must_change_password = ! $user->is(auth()->user()); // SEC-012 : réinitialisation par un admin → changement forcé
             }
 
             $user->save();
@@ -870,6 +871,7 @@ class AdminApiController extends Controller
                 'is_active' => $request->boolean('is_active'),
                 'password' => Hash::make($request->input('password')),
             ]);
+            $user->forceFill(['must_change_password' => true])->save(); // SEC-012 : mot de passe choisi par l'admin → changement forcé
 
             $user->roles()->sync($request->input('roles'));
 

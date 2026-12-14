@@ -26,6 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'admin.api' => \App\Http\Middleware\AdminApiMiddleware::class,
             'account.active' => \App\Http\Middleware\EnsureAccountIsActive::class,
             'account.active.web' => \App\Http\Middleware\EnsureWebSessionIsActive::class,
+            'password.changed' => \App\Http\Middleware\EnsurePasswordIsChanged::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
