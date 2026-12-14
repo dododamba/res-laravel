@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\Schema;
  *
  * Purement additive : création d'index uniquement, aucune donnée modifiée.
  * Idempotente : un index déjà présent (même nom) n'est pas recréé.
- * down() supprime uniquement les index créés par cette migration.
+ * down() supprime uniquement les index créés par cette migration (sous MySQL/MariaDB,
+ * après avoir recréé l'index simple d'une FK qui ne serait plus servie : DB-022).
  *
  * Production (MySQL/MariaDB InnoDB) : CREATE INDEX est en ligne (ALGORITHM=INPLACE,
  * écritures autorisées) mais sa durée dépend du volume réel : NON MESURÉE ici.
@@ -55,7 +56,52 @@ return new class extends Migration
                 if (! Schema::hasIndex($table, $name)) {
                     continue;
                 }
+                $this->keepForeignKeysIndexed($table, $name);
                 Schema::table($table, fn (Blueprint $blueprint) => $blueprint->dropIndex($name));
+            }
+        }
+    }
+
+    /**
+     * [DB-022] MySQL/MariaDB (InnoDB) exige qu'une clé étrangère soit servie par un index dont
+     * elle forme le préfixe. Quand up() a créé affectations(agent_id, statut), InnoDB a supprimé
+     * silencieusement l'index implicite de la FK affectations.agent_id et s'appuie sur le
+     * composite : le supprimer directement échoue (erreur 1553). Avant de supprimer un index,
+     * on recrée donc, pour chaque FK qu'il est le seul à servir, un index simple portant le nom
+     * de la contrainte (nom de l'index implicite d'origine). Aucune donnée touchée.
+     * SQLite n'impose pas d'index aux clés étrangères : rien à faire.
+     */
+    private function keepForeignKeysIndexed(string $table, string $dropping): void
+    {
+        if (! in_array(Schema::getConnection()->getDriverName(), ['mysql', 'mariadb'], true)) {
+            return;
+        }
+
+        $indexes = Schema::getIndexes($table);
+        $droppingColumns = null;
+        foreach ($indexes as $index) {
+            if ($index['name'] === $dropping) {
+                $droppingColumns = $index['columns'];
+            }
+        }
+        if ($droppingColumns === null) {
+            return;
+        }
+
+        $isPrefix = fn (array $fkColumns, array $indexColumns) => array_slice($indexColumns, 0, count($fkColumns)) === $fkColumns;
+
+        foreach (Schema::getForeignKeys($table) as $fk) {
+            if (! $isPrefix($fk['columns'], $droppingColumns)) {
+                continue;
+            }
+            $servedElsewhere = false;
+            foreach ($indexes as $index) {
+                if ($index['name'] !== $dropping && $isPrefix($fk['columns'], $index['columns'])) {
+                    $servedElsewhere = true;
+                }
+            }
+            if (! $servedElsewhere) {
+                Schema::table($table, fn (Blueprint $blueprint) => $blueprint->index($fk['columns'], $fk['name']));
             }
         }
     }
