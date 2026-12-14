@@ -41,10 +41,21 @@ php artisan key:generate
 ```
 
 ### 4. Génération du Schéma SQL & Peuplement (RBAC & Paramètres)
-Exécutez l'ensemble des migrations ordonnées et des seeders pour initialiser les permissions, les rôles, les nomenclatures d'enquêtes et la hiérarchie géographique :
+Exécutez les migrations ordonnées, puis les seeders de référentiels (rôles et permissions, paramètres et hiérarchie géographique, tableau des taxes) :
 ```bash
-php artisan migrate --seed
+php artisan migrate
+php artisan db:seed
 ```
+Les comptes de démonstration ne sont créés **qu'en environnement `local` ou `testing`** (garde dans `UserSeeder`, OPS-009). Dans tout autre environnement (préproduction, production), `db:seed` ne crée **aucun** compte utilisateur.
+
+### 5. Création du super-administrateur initial
+Après `db:seed` (le rôle `ROLE_SUPER_ADMIN` doit exister), créez le premier compte administrateur :
+```bash
+php artisan app:create-admin admin@exemple.td
+```
+La commande demande le prénom, le nom et le mot de passe (saisie masquée, deux fois ; 12 caractères minimum avec lettres et chiffres). Elle refuse si l'email existe déjà et n'affiche jamais le mot de passe. L'option `--password=` est réservée aux tests/CI (elle laisse le mot de passe dans l'historique du shell) : ne pas l'utiliser en production.
+
+> Aucun mot de passe par défaut n'est documenté ni utilisable en production. Déploiement en production : voir `PROJECT_STABILIZATION/production/` (guides de déploiement et plan de migration).
 
 ---
 
