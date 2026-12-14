@@ -10,16 +10,9 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\SaveRecensementRequest;
 use App\Models\Maison;
 use App\Models\Operateur;
-use App\Models\Parameters\Assainissement;
-use App\Models\Parameters\Carre;
-use App\Models\Parameters\CategorieActivite;
-use App\Models\Parameters\GestionDechet;
-use App\Models\Parameters\SourceEau;
-use App\Models\Parameters\SourceEnergie;
-use App\Models\Parameters\TypeBatiment;
-use App\Models\Parameters\TypePropriete;
 use App\Models\Recensement;
 use App\Services\AgentScopeService;
+use App\Services\Census\RecordCompletenessService;
 use App\Services\TaxAssignmentService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -34,7 +27,8 @@ class SurveyApiController extends Controller
 
     public function __construct(
         protected TaxAssignmentService $assignmentService,
-        protected AgentScopeService $scopeService
+        protected AgentScopeService $scopeService,
+        protected RecordCompletenessService $completeness
     ) {}
 
     /**
@@ -116,31 +110,6 @@ class SurveyApiController extends Controller
     }
 
     /**
-     * Tente de résoudre une valeur en UUID valide pour les clés étrangères paramétriques.
-     */
-    protected function resolveParamId(?string $value, string $modelClass): ?string
-    {
-        if (empty($value)) {
-            return null;
-        }
-
-        if (Str::isUuid($value)) {
-            return $value;
-        }
-
-        try {
-            $found = $modelClass::where('id', $value)
-                ->orWhere('nom', 'like', "%{$value}%")
-                ->orWhere('code', 'like', "%{$value}%")
-                ->first();
-
-            return $found ? (string) $found->id : null;
-        } catch (\Throwable $e) {
-            return null;
-        }
-    }
-
-    /**
      * Attache un média encodé en Base64 à la maison.
      */
     protected function attachBase64Media(Maison $maison, string $base64String, string $docType): void
@@ -182,51 +151,14 @@ class SurveyApiController extends Controller
             return $this->buildResponse(false, 'Données JSON invalides.', [], ['payload' => 'JSON requis'], 400);
         }
 
+        // BE-001 / DEC-019 : aucun champ deviné (plus d'adresse vide ni de compteur à 0 par défaut) ;
+        // BE-022 : référentiels par identifiant exact (plus de LIKE) ; donnée invalide → 422.
+        $normalized = $this->completeness->normalizeMaison($data)->throwIfInvalid();
+
         $maison = new Maison;
         $maison->id = $data['uuid'] ?? $data['id'] ?? (string) Str::uuid();
-        $maison->numero_porte = $data['numeroPorte'] ?? $data['numero_porte'] ?? null;
-        $maison->adresse = $data['adresse'] ?? '';
-        $maison->nombre_hommes = (int) ($data['nombreHommes'] ?? $data['nombre_hommes'] ?? 0);
-        $maison->nombre_femmes = (int) ($data['nombreFemmes'] ?? $data['nombre_femmes'] ?? 0);
-        $maison->nombre_enfants = (int) ($data['nombreEnfants'] ?? $data['nombre_enfants'] ?? 0);
-
-        // Caractéristiques étendues du bâtiment
-        $maison->annee_construction = isset($data['anneeConstruction']) || isset($data['annee_construction']) ? (int) ($data['anneeConstruction'] ?? $data['annee_construction']) : null;
-        $maison->nombre_pieces = isset($data['nombrePieces']) || isset($data['nombre_pieces']) ? (int) ($data['nombrePieces'] ?? $data['nombre_pieces']) : null;
-        $maison->nombre_etages = isset($data['nombreEtages']) || isset($data['nombre_etages']) ? (int) ($data['nombreEtages'] ?? $data['nombre_etages']) : null;
-        $maison->occupation = $data['occupation'] ?? null;
-        $maison->materiau_murs = $data['materiauMurs'] ?? $data['materiau_murs'] ?? null;
-        $maison->materiau_toiture = $data['materiauToiture'] ?? $data['materiau_toiture'] ?? null;
-        $maison->materiau_sol = $data['materiauSol'] ?? $data['materiau_sol'] ?? null;
-        $maison->etat_general = $data['etatGeneral'] ?? $data['etat_general'] ?? null;
-        $maison->acces_voirie = $data['accesVoirie'] ?? $data['acces_voirie'] ?? null;
-        $maison->acces_internet = $data['accesInternet'] ?? $data['acces_internet'] ?? null;
-
-        // GPS & Métadonnées
-        $maison->gps_latitude = $data['gpsLatitude'] ?? $data['gps_latitude'] ?? null;
-        $maison->gps_longitude = $data['gpsLongitude'] ?? $data['gps_longitude'] ?? null;
-        $maison->gps_altitude = $data['gpsAltitude'] ?? $data['gps_altitude'] ?? null;
-        $maison->gps_precision = $data['gpsPrecision'] ?? $data['gps_precision'] ?? null;
-        $maison->gps_date_capture = $data['gpsDateCapture'] ?? $data['gps_date_capture'] ?? null;
-
-        $maison->proprietaire_nom = $data['proprietaire_nom'] ?? $data['proprietaireNom'] ?? null;
-        $maison->proprietaire_telephone = $data['proprietaire_telephone'] ?? $data['proprietaireTelephone'] ?? null;
+        $maison->fill($normalized->attributes);
         $maison->statut = MaisonStatut::SOUMIS;
-
-        $maison->reference_cadastrale = $data['referenceCadastrale'] ?? $data['reference_cadastrale'] ?? null;
-
-        // Résolution des paramètres en UUIDs valides
-        $maison->usage_principal_id = $this->resolveParamId($data['usage_principal_id'] ?? $data['usagePrincipalId'] ?? $data['usage_principal'] ?? $data['usage'] ?? null, CategorieActivite::class);
-        $maison->type_construction_id = $this->resolveParamId($data['type_construction_id'] ?? $data['typeConstructionId'] ?? $data['type_construction'] ?? $data['typeHabitation'] ?? null, TypeBatiment::class);
-        $maison->statut_foncier_id = $this->resolveParamId($data['statut_foncier_id'] ?? $data['statutFoncierId'] ?? $data['statut_foncier'] ?? $data['statutFoncier'] ?? null, TypePropriete::class);
-        $maison->source_eau_id = $this->resolveParamId($data['source_eau_id'] ?? $data['sourceEauId'] ?? $data['source_eau'] ?? $data['accesEau'] ?? null, SourceEau::class);
-        $maison->source_energie_id = $this->resolveParamId($data['source_energie_id'] ?? $data['sourceEnergieId'] ?? $data['source_energie'] ?? $data['accesElectricite'] ?? null, SourceEnergie::class);
-        $maison->assainissement_id = $this->resolveParamId($data['assainissement_id'] ?? $data['assainissementId'] ?? $data['assainissement'] ?? $data['accesAssainissement'] ?? null, Assainissement::class);
-        $maison->gestion_dechet_id = $this->resolveParamId($data['gestion_dechet_id'] ?? $data['gestionDechetId'] ?? $data['gestion_dechet'] ?? $data['gestionDechets'] ?? null, GestionDechet::class);
-
-        if (isset($data['carre_id']) || isset($data['carreId'])) {
-            $maison->carre_id = $data['carre_id'] ?? $data['carreId'];
-        }
 
         if ($maison->carre_id && ! $this->scopeService->canAccessCarre($maison->carre_id)) {
             return $this->buildResponse(
@@ -284,31 +216,15 @@ class SurveyApiController extends Controller
             return $this->buildResponse(false, 'Données JSON invalides.', [], ['payload' => 'JSON requis'], 400);
         }
 
+        // BE-001 / DEC-019 : plus de nom généré (ENT-MOB-…), plus de raison sociale recopiée du nom
+        // commercial, plus de carré/quartier par défaut (Carre::first()) ; référentiels par id (BE-022).
+        $normalized = $this->completeness->normalizeOperateur($data)->throwIfInvalid();
+
         $op = new Operateur;
         $op->id = $data['uuid'] ?? (string) Str::uuid();
         $op->uuid = $op->id;
-        $op->nom_entreprise = $data['nomEntreprise'] ?? $data['nom_entreprise'] ?? 'ENT-MOB-'.uniqid();
-        $op->nom_commercial = $data['nomCommercial'] ?? $data['nom_commercial'] ?? $op->nom_entreprise;
-        $op->rccm = $data['rccm'] ?? null;
-        $op->nif = $data['nif'] ?? null;
-        $tableFields = ['adresse', 'telephone', 'gps_latitude', 'gps_longitude'];
-        foreach ($tableFields as $field) {
-            if (isset($data[$field])) {
-                $op->{$field} = $data[$field];
-            }
-        }
+        $op->fill($normalized->attributes);
         $op->statut = OperateurStatut::SOUMIS;
-
-        $op->categorie_id = $data['categorie_id'] ?? $data['categorieId'] ?? null;
-        $op->carre_id = $data['carre_id'] ?? $data['carreId'] ?? null;
-        $op->quartier_id = $data['quartier_id'] ?? $data['quartierId'] ?? null;
-        if (empty($op->carre_id)) {
-            $defaultCarre = Carre::first();
-            if ($defaultCarre) {
-                $op->carre_id = $defaultCarre->id;
-                $op->quartier_id = $defaultCarre->quartier_id;
-            }
-        }
 
         if ($op->quartier_id && ! $this->scopeService->canAccessQuartier($op->quartier_id)) {
             return $this->buildResponse(
@@ -319,8 +235,8 @@ class SurveyApiController extends Controller
         }
 
         // Check duplicate: Règle 3 & 4 : RCCM & NIF Uniqueness, Règle 5 : raison sociale / nom commercial in campaign
-        $rccm = $data['rccm'] ?? null;
-        $nif = $data['nif'] ?? null;
+        $rccm = $op->rccm;
+        $nif = $op->nif;
         $nom = $op->nom_commercial;
         if ($rccm) {
             $exists = Operateur::where('rccm', $rccm)->exists();
