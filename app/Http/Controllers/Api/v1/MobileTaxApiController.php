@@ -55,21 +55,27 @@ class MobileTaxApiController extends Controller
             );
         }
 
-        // Auto-affectation si aucune taxe n'existe encore
+        // Auto-affectation si aucune taxe n'existe encore (contrat gelé §3.8 : c'est aujourd'hui le seul
+        // moment où un opérateur reçu par POST /sync reçoit ses créances, SyncApiController n'affectant
+        // rien). Conservée en attendant que l'affectation soit faite à la synchronisation (a05) et que
+        // le contrat soit mis à jour (a03) : voir rapport a01 V3 Lot 1-2, BE-019.
         if ($operateur->taxesAffectees()->count() === 0) {
             $this->assignmentService->autoAssignTaxesForOperateur($operateur);
         }
 
+        // BE-019 : plus d'enregistrement des statuts en GET. Solde et statut (ex. passage « En retard »)
+        // sont recalculés EN MÉMOIRE pour l'affichage ; l'écriture reste faite par les encaissements,
+        // exonérations et affectations (updateTaxeOperateurStatus).
         $taxes = $operateur->taxesAffectees()
             ->with(['taxe', 'paiements', 'exonerations'])
-            ->get();
+            ->get()
+            ->each(fn ($taxeOp) => $this->calculationService->computeTaxeOperateurStatus($taxeOp));
 
-        // Recalcul serveur du statut de chaque taxe avant affichage
-        foreach ($taxes as $taxeOp) {
-            $this->calculationService->updateTaxeOperateurStatus($taxeOp);
-        }
-
-        $taxes->fresh(); // Reload after status update
+        // Totaux de l'opérateur sur les mêmes valeurs recalculées (mêmes définitions que les accesseurs
+        // Operateur::total_du / total_paye / reste_a_payer / taux_recouvrement).
+        $totalDu = (float) $taxes->sum(fn ($t) => (float) $t->montant_attendu);
+        $totalPaye = (float) $taxes->sum(fn ($t) => (float) $t->montant_paye);
+        $resteAPayer = (float) $taxes->sum(fn ($t) => (float) $t->reste_a_payer);
 
         return $this->buildResponse(
             success: true,
@@ -83,10 +89,10 @@ class MobileTaxApiController extends Controller
                     'nif' => $operateur->nif,
                     'rccm' => $operateur->rccm,
                     'quartier_id' => $operateur->quartier_id,
-                    'total_du' => $operateur->total_du,
-                    'total_paye' => $operateur->total_paye,
-                    'reste_a_payer' => $operateur->reste_a_payer,
-                    'taux_recouvrement' => $operateur->taux_recouvrement,
+                    'total_du' => $totalDu,
+                    'total_paye' => $totalPaye,
+                    'reste_a_payer' => $resteAPayer,
+                    'taux_recouvrement' => $totalDu <= 0 ? 100.0 : round(($totalPaye / $totalDu) * 100, 2),
                 ],
                 'taxes' => $taxes->map(fn ($t) => $this->formatTaxeOp($t)),
             ]

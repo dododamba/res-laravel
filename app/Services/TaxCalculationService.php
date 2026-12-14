@@ -29,9 +29,20 @@ class TaxCalculationService
     }
 
     /**
-     * Recalcule les soldes et met à jour le statut dynamique de la taxe affectée.
+     * Recalcule les soldes et met à jour le statut dynamique de la taxe affectée, puis enregistre.
      */
     public function updateTaxeOperateurStatus(TaxeOperateur $taxeOp): TaxeOperateur
+    {
+        $this->computeTaxeOperateurStatus($taxeOp)->save();
+
+        return $taxeOp;
+    }
+
+    /**
+     * BE-019 : même calcul que updateTaxeOperateurStatus() SANS enregistrer (lecture seule, ex. GET
+     * situation fiscale) : montant payé, reste à payer et statut sont posés sur le modèle en mémoire.
+     */
+    public function computeTaxeOperateurStatus(TaxeOperateur $taxeOp): TaxeOperateur
     {
         $montantAttendu = (float) $taxeOp->montant_attendu;
         $totalPaye = (float) $taxeOp->paiements()->where('statut', 'valide')->sum('montant');
@@ -57,16 +68,17 @@ class TaxCalculationService
             }
         }
 
-        $taxeOp->save();
-
         return $taxeOp;
     }
 
     /**
      * Calcule la date limite de paiement selon la périodicité de la taxe et l'année fiscale.
+     * BE-019 / DEC-032 : année fiscale = année civile ; par défaut l'année en cours (plus de 2026 en dur).
      */
-    public function calculateDueDate(Taxe $taxe, int $anneeFiscale = 2026): Carbon
+    public function calculateDueDate(Taxe $taxe, ?int $anneeFiscale = null): Carbon
     {
+        $anneeFiscale ??= (int) now()->year;
+
         return match ($taxe->periodicite?->value ?? 'annuelle') {
             'mensuelle' => Carbon::create($anneeFiscale, now()->month, 28),
             'trimestrielle' => Carbon::create($anneeFiscale, min(12, ceil(now()->month / 3) * 3), 30),

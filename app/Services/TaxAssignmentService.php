@@ -17,8 +17,11 @@ class TaxAssignmentService
     /**
      * Détermine et affecte automatiquement les taxes applicables à un opérateur économique.
      */
-    public function autoAssignTaxesForOperateur(Operateur $operateur, int $anneeFiscale = 2026): array
+    public function autoAssignTaxesForOperateur(Operateur $operateur, ?int $anneeFiscale = null): array
     {
+        // BE-019 / DEC-032 : année fiscale = année civile en cours par défaut (plus de 2026 en dur).
+        $anneeFiscale ??= self::currentFiscalYear();
+
         $activeTaxes = Taxe::actif()->orderBy('ordre')->get();
         $assigned = [];
 
@@ -32,6 +35,12 @@ class TaxAssignmentService
         });
 
         return $assigned;
+    }
+
+    /** DEC-032 : exercice fiscal = année civile de la date du jour (fuseau de l'application). */
+    public static function currentFiscalYear(): int
+    {
+        return (int) now()->year;
     }
 
     /**
@@ -91,18 +100,23 @@ class TaxAssignmentService
     /**
      * Crée ou met à jour l'affectation d'une taxe à un opérateur.
      */
-    public function assignTaxToOperateur(Operateur $operateur, Taxe $taxe, int $anneeFiscale = 2026): TaxeOperateur
+    public function assignTaxToOperateur(Operateur $operateur, Taxe $taxe, ?int $anneeFiscale = null): TaxeOperateur
     {
+        $anneeFiscale ??= self::currentFiscalYear();
+
         $existing = TaxeOperateur::where('operateur_id', $operateur->id)
             ->where('taxe_id', $taxe->id)
             ->where('annee_fiscale', $anneeFiscale)
             ->first();
 
         if ($existing) {
-            // Si la taxe est déjà soldée, on ne réinitialise pas le montant dû
+            // Si la taxe est déjà soldée, on ne réinitialise pas le montant dû.
+            // BE-019 : la créance d'un exercice passé garde le montant fixé à l'époque (plus de
+            // recalcul rétroactif au tarif ou à l'effectif d'aujourd'hui) ; seul son solde/statut est mis à jour.
             if (!$existing->est_solde) {
-                $montantAttendu = $this->calculationService->calculateAmountForOperateur($taxe, $operateur);
-                $existing->montant_attendu = $montantAttendu;
+                if ((int) $existing->annee_fiscale >= self::currentFiscalYear()) {
+                    $existing->montant_attendu = $this->calculationService->calculateAmountForOperateur($taxe, $operateur);
+                }
                 $this->calculationService->updateTaxeOperateurStatus($existing);
             }
             return $existing;
