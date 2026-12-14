@@ -20,5 +20,3 @@ auth.json
 npm-debug.log
 yarn-error.log
 /.pullapprove.yml
-/composer.lock
-/package-lock.json
