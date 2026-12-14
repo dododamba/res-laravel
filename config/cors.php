@@ -19,7 +19,14 @@ return [
 
     'allowed_methods' => ['*'],
 
-    'allowed_origins' => array_filter(explode(',', env('CORS_ALLOWED_ORIGINS', '*'))),
+    // SEC-015 (a03, V3) : liste explicite au lieu de « * ». Défaut = origines de l'application
+    // Capacitor (Android androidScheme https -> https://localhost ; iOS capacitor://localhost ;
+    // ionic serve -> http://localhost:8100). Ajouter le domaine du back-office via
+    // CORS_ALLOWED_ORIGINS (liste séparée par des virgules) si un navigateur doit appeler l'API.
+    'allowed_origins' => array_values(array_filter(array_map('trim', explode(',', env(
+        'CORS_ALLOWED_ORIGINS',
+        'https://localhost,http://localhost,capacitor://localhost,ionic://localhost,http://localhost:8100'
+    ))))),
 
     'allowed_origins_patterns' => [],
 
@@ -29,6 +36,7 @@ return [
 
     'max_age' => 0,
 
-    'supports_credentials' => true,
+    // SEC-015 : l'API s'authentifie par jeton Bearer, jamais par cookie -> pas de credentials CORS.
+    'supports_credentials' => false,
 
 ];
