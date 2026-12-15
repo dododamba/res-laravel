@@ -1,5 +1,9 @@
-# Exemple de configuration Apache 2.4 (mod_ssl, mod_rewrite, mod_headers, PHP-FPM via mod_proxy_fcgi).
-# À adapter. NON TESTÉ sur le serveur cible. public/.htaccess (versionné) assure la réécriture.
+# Configuration Apache 2.4 de référence (serveur cible : Apache, DEC-075).
+# Modules : ssl, rewrite, headers ; PHP par PHP-FPM (proxy_fcgi, setenvif) ou par le module PHP.
+# À adapter. NON TESTÉ : ni ici (Apache absent du poste), ni sur le serveur cible.
+# public/.htaccess (versionné) assure la réécriture vers index.php et transmet l'en-tête
+# Authorization à PHP : « AllowOverride All » est donc obligatoire (sinon 401 sur l'API mobile).
+# TLS terminé ici et PHP exécuté par Apache : TRUSTED_PROXIES reste vide dans .env.
 
 <VirtualHost *:80>
     ServerName 3eme-ndj.td
@@ -29,6 +33,8 @@
         Require all denied
     </LocationMatch>
 
+    # PHP-FPM : adapter le chemin du socket à la version réelle (php-fpm8.x -v).
+    # Avec le module PHP (mod_php), supprimer ce bloc : le module traite déjà les .php.
     <FilesMatch "\.php$">
         SetHandler "proxy:unix:/run/php/php8.4-fpm.sock|fcgi://localhost"
     </FilesMatch>

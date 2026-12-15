@@ -10,10 +10,10 @@ Ce répertoire contient l'ossature d'architecture cible complète migrée depuis
 Suivez ces étapes pour installer et initialiser le projet localement :
 
 ### 1. Pré-requis système
-*   **PHP 8.4.1 ou supérieur**. `composer.json` annonce `^8.2`, mais `composer.lock` fige des paquets Symfony 8.1 qui exigent PHP ≥ 8.4.1 : `composer install` échoue sur PHP 8.2/8.3 (OPS-019). Contrôle : `composer check-platform-reqs --no-dev --lock`.
+*   **PHP 8.4.1 ou supérieur**. `composer.json` annonce `^8.2`, mais `composer.lock` fige des paquets Symfony 8.x qui exigent PHP ≥ 8.4.1 : `composer install` échoue sur PHP 8.2/8.3 (OPS-019). Contrôle : `composer check-platform-reqs --no-dev --lock`.
 *   Extensions PHP : `ctype`, `dom`, `exif`, `fileinfo`, `filter`, `hash`, `iconv`, `json`, `libxml`, `mbstring`, `openssl`, `pcre`, `session`, `tokenizer`, `zlib` (exigées par `composer.lock`), `pdo_mysql` (base), `gd` ou `imagick` (images). `mbstring` doit être l'extension réelle : sans elle, un contournement local tronque les caractères accentués (OPS-012).
 *   **Composer 2** (gestionnaire de dépendances PHP).
-*   **MySQL 8.0+** ou **MariaDB 10.3+** (migrations rejouées sur MariaDB 10.11).
+*   **MySQL 8.0+** en production, pilote `DB_CONNECTION=mysql` (jamais `mariadb`). En local, MariaDB 10.3+ convient avec ce même pilote (migrations rejouées sur MariaDB 10.11).
 
 ### 2. Installation des dépendances Composer
 Dans le répertoire `laravel-app/`, exécutez la commande suivante :
@@ -64,7 +64,7 @@ Ne pas suivre les étapes 2 à 4 telles quelles sur un serveur. Le dossier `depl
 *   `check-production-config.php` : contrôle de la configuration (`php deploy/check-production-config.php`) ;
 *   `deploy.sh`, `rollback.sh` : déploiement par versions et retour à la version précédente ;
 *   `backup.sh`, `restore.sh`, `compare-db.sh` : sauvegarde, restauration sur base vide, comparaison ;
-*   `nginx.conf.example`, `apache-vhost.conf.example`, `crontab.example`.
+*   `apache-vhost.conf.example` (serveur cible : Apache), `crontab.example` ; `nginx.conf.example` (variante, hors cible).
 
 Guides : `PROJECT_STABILIZATION/production/` (`LARAVEL_DEPLOYMENT_GUIDE.md`, `DATABASE_MIGRATION_PLAN.md`, `BACKUP_RESTORE.md`, `ROLLBACK.md`, `LAUNCH_CHECKLIST.md`).
 

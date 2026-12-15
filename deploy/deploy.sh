@@ -22,7 +22,8 @@
 #   CENSUS_BASE         racine de l'arborescence ci-dessus (obligatoire)
 #   CENSUS_MYSQL_CNF, CENSUS_DB_NAME, CENSUS_BACKUP_DIR   pour la sauvegarde préalable (backup.sh)
 #   CENSUS_SKIP_BACKUP=1   uniquement pour la toute première installation (base vide)
-#   CENSUS_RELOAD_CMD   commande de rechargement de PHP-FPM (vide = à faire à la main : OPcache)
+#   CENSUS_RELOAD_CMD   commande de rechargement de PHP (vide = à faire à la main : OPcache) ;
+#                       Apache + PHP-FPM : « systemctl reload php8.x-fpm » ; module PHP : « systemctl reload apache2 »
 #   CENSUS_PHP          binaire PHP (défaut : php) ; CENSUS_COMPOSER (défaut : composer)
 #
 # Ordre : extraction, dépendances, contrôle de configuration (service intact) ; puis maintenance,
