@@ -47,6 +47,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         // Indicateurs et affectations géographiques pour le dashboard mobile
         Route::get('/dashboard', [App\Http\Controllers\Api\v1\MobileDashboardController::class, 'getDashboard'])->name('mobile.dashboard');
         Route::get('/assignments', [App\Http\Controllers\Api\v1\MobileDashboardController::class, 'getAssignments'])->name('mobile.assignments');
+        // AFF-001 : affectations du porteur du jeton (tous états) ; aucun identifiant d'agent accepté.
+        Route::get('/me/assignments', [App\Http\Controllers\Api\v1\AssignmentApiController::class, 'mine'])->name('me.assignments');
+        Route::get('/me/active-assignment', [App\Http\Controllers\Api\v1\AssignmentApiController::class, 'myActive'])->name('me.active-assignment');
         Route::get('/statistics/global', [App\Http\Controllers\Api\v1\MobileDashboardController::class, 'getGlobalStats'])->name('mobile.statistics.global');
         Route::get('/statistics/quartiers', [App\Http\Controllers\Api\v1\MobileDashboardController::class, 'getStatistics'])->name('mobile.statistics.quartiers');
         Route::get('/statistics/quartiers/{quartier}/carres', [App\Http\Controllers\Api\v1\MobileDashboardController::class, 'getCarreStatistics'])->name('mobile.statistics.quartier.carres');
@@ -177,8 +180,18 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::put('/users/{id}/permissions', [App\Http\Controllers\Api\v1\AdminApiController::class, 'updateUserPermissions']);
 
             // Affectations (Assignments)
-            Route::post('/agents/{agentId}/affectations', [App\Http\Controllers\Api\v1\AdminApiController::class, 'storeAgentAffectation']);
-            Route::delete('/affectations/{id}', [App\Http\Controllers\Api\v1\AdminApiController::class, 'destroyAffectation']);
+            Route::post('/agents/{agentId}/affectations', [App\Http\Controllers\Api\v1\AssignmentApiController::class, 'store']);
+            Route::get('/agents/{agentId}/affectations', [App\Http\Controllers\Api\v1\AssignmentApiController::class, 'forAgent']);
+            Route::get('/agents/{agentId}/affectation-active', [App\Http\Controllers\Api\v1\AssignmentApiController::class, 'activeForAgent']);
+            Route::get('/affectations', [App\Http\Controllers\Api\v1\AssignmentApiController::class, 'index']);
+            Route::get('/affectations/{id}', [App\Http\Controllers\Api\v1\AssignmentApiController::class, 'show']);
+            Route::put('/affectations/{id}', [App\Http\Controllers\Api\v1\AssignmentApiController::class, 'update']);
+            Route::delete('/affectations/{id}', [App\Http\Controllers\Api\v1\AssignmentApiController::class, 'destroy']);
+            Route::post('/affectations/{id}/transfer', [App\Http\Controllers\Api\v1\AssignmentApiController::class, 'transfer']);
+            Route::post('/affectations/{id}/suspend', [App\Http\Controllers\Api\v1\AssignmentApiController::class, 'suspend']);
+            Route::post('/affectations/{id}/resume', [App\Http\Controllers\Api\v1\AssignmentApiController::class, 'resume']);
+            Route::post('/affectations/{id}/complete', [App\Http\Controllers\Api\v1\AssignmentApiController::class, 'complete']);
+            Route::get('/affectations/{id}/history', [App\Http\Controllers\Api\v1\AssignmentApiController::class, 'history']);
         });
     });
 });

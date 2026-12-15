@@ -61,7 +61,9 @@ class AgentController extends Controller
 
         $fonctions = Fonction::active()->orderBy('nom')->get();
 
-        return view('agent.create', compact('fonctions'));
+        $quartiers = \App\Models\Parameters\Quartier::where('is_active', true)->orderBy('nom')->get();
+
+        return view('agent.create', compact('fonctions', 'quartiers'));
     }
 
     /**
@@ -90,6 +92,9 @@ class AgentController extends Controller
             'matricule' => 'required|string|max:50|unique:agents,matricule',
             'cni' => 'nullable|string|max:50',
             'observations' => 'nullable|string',
+            // AFF-001 : affectation initiale facultative, créée dans la même transaction.
+            'quartier_id' => 'nullable|required_with:carre_id|string|exists:quartiers,id',
+            'carre_id' => 'nullable|string|exists:carres,id',
         ]);
 
         // SEC-023 (= SEC-011 côté web) : la fonction SUPER_ADMIN donne ROLE_SUPER_ADMIN au compte.
@@ -132,6 +137,10 @@ class AgentController extends Controller
             // 3. Provisionnement automatique du compte d'accès utilisateur (User + Role) via le Service dédié
             $accountService->provisionAccount($agent, $initialPassword);
 
+            if ($request->filled('quartier_id')) {
+                app(\App\Services\AssignmentService::class)->create($agent, $request->only(['quartier_id', 'carre_id']), $request->user());
+            }
+
             return $agent;
         });
 
@@ -147,7 +156,7 @@ class AgentController extends Controller
     {
         Gate::authorize('can', 'USER_MANAGE');
 
-        $agent->load(['personne', 'fonction', 'user', 'affectations']);
+        $agent->load(['personne', 'fonction', 'user', 'affectations' => fn ($q) => $q->with(['quartier', 'carre.quartier', 'fonction'])->orderByDesc('date_debut')]);
 
         return view('agent.show', compact('agent'));
     }
@@ -264,6 +273,9 @@ class AgentController extends Controller
                 ]);
                 $agent->user->delete(); // Soft delete du compte user
             }
+
+            // AFF-001 : clôture tracée des affectations ouvertes avant l'archivage.
+            app(\App\Services\AssignmentService::class)->closeAllFor($agent, "Archivage de l'agent", auth()->user());
 
             // Soft Delete du profil d'agent
             $agent->delete();

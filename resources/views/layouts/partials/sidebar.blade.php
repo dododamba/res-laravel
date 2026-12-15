@@ -166,6 +166,16 @@
                     </a>
                 </div>
 
+                <!-- Affectations (AFF-001) -->
+                <div class="menu-item">
+                    <a class="menu-link {{ request()->routeIs('affectation.*') ? 'active' : '' }}" href="{{ route('affectation.index') }}">
+                        <span class="menu-icon">
+                            {!! $theme->getSvgIcon('duotune/general/gen018.svg', 'svg-icon-2') !!}
+                        </span>
+                        <span class="menu-title">Affectations</span>
+                    </a>
+                </div>
+
                 <!-- Utilisateurs Système -->
                 <div class="menu-item">
                     <a class="menu-link {{ request()->routeIs('user.*') ? 'active' : '' }}" href="{{ route('user.index') }}">

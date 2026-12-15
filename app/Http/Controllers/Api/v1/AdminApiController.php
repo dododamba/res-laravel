@@ -22,8 +22,6 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
-use App\Models\Affectation;
-use App\Models\Campagne;
 
 class AdminApiController extends Controller
 {
@@ -554,6 +552,9 @@ class AdminApiController extends Controller
             'matricule' => 'required|string|max:50|unique:agents,matricule',
             'cni' => 'nullable|string|max:50',
             'observations' => 'nullable|string',
+            // AFF-001 : affectation initiale facultative, créée dans la même transaction.
+            'quartier_id' => 'nullable|required_with:carre_id|string|exists:quartiers,id',
+            'carre_id' => 'nullable|string|exists:carres,id',
         ]);
 
         // SEC-011 : la fonction SUPER_ADMIN donne ROLE_SUPER_ADMIN au compte provisionné.
@@ -591,6 +592,10 @@ class AdminApiController extends Controller
             ]);
 
             $accountService->provisionAccount($agent, $initialPassword);
+
+            if ($request->filled('quartier_id')) {
+                app(\App\Services\AssignmentService::class)->create($agent, $request->only(['quartier_id', 'carre_id']), $request->user());
+            }
 
             return $agent;
         });
@@ -692,6 +697,9 @@ class AdminApiController extends Controller
                 ]);
                 $agent->user->delete();
             }
+            // AFF-001 : clôture tracée des affectations ouvertes avant l'archivage.
+            app(\App\Services\AssignmentService::class)->closeAllFor($agent, "Archivage de l'agent", auth()->user());
+
             $agent->delete();
         });
 
@@ -880,54 +888,5 @@ class AdminApiController extends Controller
 
         $user->load(['roles', 'agent.personne']);
         return $this->buildResponse(true, "Compte utilisateur créé avec succès.", $user);
-    }
-
-    public function storeAgentAffectation(Request $request, string $agentId): JsonResponse
-    {
-        $agent = Agent::findOrFail($agentId);
-
-        $request->validate([
-            'quartier_id' => 'required|exists:quartiers,id',
-            'carre_id' => 'nullable|exists:carres,id',
-        ]);
-
-        // Check if duplicate assignment exists
-        $exists = Affectation::where('agent_id', $agentId)
-            ->where('quartier_id', $request->input('quartier_id'))
-            ->where('carre_id', $request->input('carre_id'))
-            ->where('statut', 'actif')
-            ->exists();
-
-        if ($exists) {
-            return $this->buildResponse(false, "Cet agent est déjà affecté à cette zone.", null, [], 400);
-        }
-
-        // Resolve active campaign
-        // BE-001 / DEC-019 : plus de repli Campagne::first() (le statut 'ACTIVE' n'existe pas dans
-        // CampagneStatut : l'ancien code rattachait toujours la 1re campagne venue, même clôturée).
-        // Rattachement seulement s'il existe UNE campagne ouverte ; sinon campagne_id reste NULL.
-        $ouvertes = Campagne::where('statut', \App\Enums\CampagneStatut::OUVERTE)->limit(2)->get();
-        $campagne = $ouvertes->count() === 1 ? $ouvertes->first() : null;
-
-        $affectation = Affectation::create([
-            'id' => (string) Str::uuid(),
-            'agent_id' => $agentId,
-            'fonction_id' => $agent->fonction_id,
-            'quartier_id' => $request->input('quartier_id'),
-            'carre_id' => $request->input('carre_id'),
-            'campagne_id' => $campagne ? $campagne->id : null,
-            'date_debut' => now(),
-            'statut' => 'actif',
-        ]);
-
-        return $this->buildResponse(true, "Affectation créée avec succès.", $affectation);
-    }
-
-    public function destroyAffectation(string $id): JsonResponse
-    {
-        $affectation = Affectation::findOrFail($id);
-        $affectation->delete();
-
-        return $this->buildResponse(true, "Affectation supprimée avec succès.");
     }
 }

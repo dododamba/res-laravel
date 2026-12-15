@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AffectationController;
 use App\Http\Controllers\AgentController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\Auth\LoginController;
@@ -127,6 +128,16 @@ Route::middleware(['auth', 'account.active.web', 'password.changed.web', 'middle
 
         // Gestion des Agents et Utilisateurs
         Route::resource('agent', AgentController::class);
+        Route::prefix('affectation')->name('affectation.')->controller(AffectationController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/supervision', 'supervision')->name('supervision');
+            Route::get('/create', 'create')->name('create');
+            Route::post('/', 'store')->name('store');
+            Route::get('/{affectation}', 'show')->name('show');
+            Route::get('/{affectation}/transfer', 'transferForm')->name('transfer.form');
+            Route::post('/{affectation}/transfer', 'transfer')->name('transfer');
+            Route::post('/{affectation}/{action}', 'action')->whereIn('action', ['suspend', 'resume', 'complete'])->name('action');
+        });
         Route::resource('user', UserController::class);
         Route::get('/audit-log', [AuditLogController::class, 'index'])->middleware('can:AUDIT_VIEW')->name('audit.index');
     });

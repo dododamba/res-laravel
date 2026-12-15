@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\MaisonStatut;
 use App\Models\Traits\HasUserFilter;
+use App\Models\Traits\TracksAffectation;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Spatie\MediaLibrary\HasMedia;
@@ -12,7 +13,7 @@ use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
 class Maison extends Model implements HasMedia
 {
-    use SoftDeletes, HasUserFilter, InteractsWithMedia;
+    use SoftDeletes, HasUserFilter, InteractsWithMedia, TracksAffectation;
 
     protected $keyType = 'string';
     public $incrementing = false;

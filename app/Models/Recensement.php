@@ -4,13 +4,14 @@ namespace App\Models;
 
 use App\Enums\RecensementStatut;
 use App\Models\Traits\HasUserFilter;
+use App\Models\Traits\TracksAffectation;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
 class Recensement extends Model
 {
-    use HasUserFilter, SoftDeletes; // Protection automatique d'accès enquêteur
+    use HasUserFilter, SoftDeletes, TracksAffectation; // Protection automatique d'accès enquêteur
 
     protected $keyType = 'string';
 
@@ -23,7 +24,9 @@ class Recensement extends Model
      */
     protected $guarded = ['enqueteur_id', 'controleur_id', 'validateur_id', 'deleted_at',
         // DB-004 : suivi de sync tenu par le serveur, jamais repris du corps envoyé par le mobile.
-        'version', 'synced_at', 'sync_hash'];
+        'version', 'synced_at', 'sync_hash',
+        // AFF-001 : posée par le serveur à la création de la fiche.
+        'affectation_id'];
 
     /**
      * Surchage de fill() pour mapper automatiquement les clés camelCase de l'API mobile vers le snake_case SQL.

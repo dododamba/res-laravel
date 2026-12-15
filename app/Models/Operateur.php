@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\EntrepriseTaille;
 use App\Enums\OperateurStatut;
 use App\Models\Traits\HasUserFilter;
+use App\Models\Traits\TracksAffectation;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Spatie\MediaLibrary\HasMedia;
@@ -13,7 +14,7 @@ use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
 class Operateur extends Model implements HasMedia
 {
-    use HasUserFilter, InteractsWithMedia, SoftDeletes;
+    use HasUserFilter, InteractsWithMedia, SoftDeletes, TracksAffectation;
 
     protected $keyType = 'string';
 
@@ -26,7 +27,9 @@ class Operateur extends Model implements HasMedia
      */
     protected $guarded = ['enqueteur_id', 'validateur_id', 'deleted_at',
         // DB-004 : suivi de sync tenu par le serveur, jamais repris du corps envoyé par le mobile.
-        'version', 'synced_at', 'sync_hash'];
+        'version', 'synced_at', 'sync_hash',
+        // AFF-001 : posée par le serveur à la création de la fiche.
+        'affectation_id'];
 
     protected $casts = [
         'statut' => OperateurStatut::class,

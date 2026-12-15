@@ -262,6 +262,9 @@ class RecordCompletenessTest extends TestCase
             ->assertOk();
         $this->assertNull(Affectation::where('agent_id', $agent->id)->first()->campagne_id);
 
+        // AFF-001 : un agent couvrant tout le quartier ne reçoit pas en plus un de ses carrés ; on révoque d'abord.
+        $this->actingAs($admin, 'sanctum')->deleteJson('/api/v1/admin/affectations/'.Affectation::where('agent_id', $agent->id)->sole()->id)->assertOk();
+
         $ouverte = Campagne::create(['nom' => 'TEST_Campagne ouverte', 'code' => 'TEST-OPEN', 'statut' => CampagneStatut::OUVERTE]);
         $this->actingAs($admin, 'sanctum')
             ->postJson("/api/v1/admin/agents/{$agent->id}/affectations", ['quartier_id' => $this->carreLeurre->quartier_id, 'carre_id' => $this->carreLeurre->id])

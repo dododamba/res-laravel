@@ -137,54 +137,10 @@ class MobileDashboardController extends Controller
             );
         }
 
-        $affectations = $this->scopeService->getActiveAssignments($user);
-
-        $mapped = [];
-        foreach ($affectations as $aff) {
-            $realisedCount = 0;
-            if ($aff->quartier_id) {
-                $realisedCount = Recensement::where('quartier_id', $aff->quartier_id)->count();
-            } elseif ($aff->carre_id) {
-                $realisedCount = Recensement::where('carre_id', $aff->carre_id)->count();
-            }
-
-            $chefDeCarre = null;
-            $telChefDeCarre = null;
-            if ($aff->carre && $aff->carre->chef_carre) {
-                $chefDeCarre = trim("{$aff->carre->chef_carre->personne->prenom} {$aff->carre->chef_carre->personne->nom}");
-                $telChefDeCarre = $aff->carre->chef_carre->personne->telephone;
-            }
-
-            $mapped[] = [
-                'id' => $aff->id,
-                'campaign' => [
-                    'id' => 1,
-                    'nom' => 'Recensement National 2026',
-                    'statut' => 'ACTIVE',
-                    'dateDebut' => '2026-06-01',
-                    'dateFin' => '2026-07-31',
-                    'annee' => 2026,
-                ],
-                'quartier' => $aff->quartier ? [
-                    'id' => $aff->quartier->id,
-                    'nom' => $aff->quartier->nom,
-                ] : null,
-                'carre' => $aff->carre ? [
-                    'id' => $aff->carre->id,
-                    'nom' => $aff->carre->nom,
-                ] : null,
-                'secteurs' => [],
-                'responsable' => $agent->personne ? trim("{$agent->personne->prenom} {$agent->personne->nom}") : 'Agent',
-                'telephoneResponsable' => $agent->personne ? $agent->personne->telephone : '',
-                'chefDeCarre' => $chefDeCarre,
-                'telephoneChefDeCarre' => $telChefDeCarre,
-                'dateDebut' => $aff->date_debut ? Carbon::parse($aff->date_debut)->toDateString() : '2026-06-01',
-                'dateFin' => $aff->date_fin ? Carbon::parse($aff->date_fin)->toDateString() : '2026-07-31',
-                'statut' => 'Active',
-                'fichesAttribuees' => 100,
-                'fichesRealisees' => $realisedCount,
-            ];
-        }
+        // AFF-001 : valeurs réelles uniquement (plus de campagne, d'objectif ni de dates inventés).
+        $service = app(\App\Services\AssignmentService::class);
+        $mapped = $this->scopeService->getActiveAssignments($user)->sortByDesc('date_debut')
+            ->map(fn ($aff) => $service->mobileItem($aff, $agent))->values()->all();
 
         return $this->buildResponse(
             success: true,

@@ -176,6 +176,21 @@
                 </div>
             </div>
 
+            <!-- Affectation initiale (AFF-001) -->
+            <div class="mb-8">
+                <h5 class="text-primary fw-bold mb-4"><i class="fas fa-map-marked-alt text-primary me-2"></i>Zone de travail</h5>
+                <div class="separator separator-dashed border-primary opacity-25 mb-5"></div>
+                <label class="fs-6 fw-semibold mb-2" for="quartier_id">Quartier d'affectation</label>
+                <select id="quartier_id" name="quartier_id" class="form-select form-select-solid @error('quartier_id') is-invalid @enderror">
+                    <option value="">Affecter plus tard</option>
+                    @foreach($quartiers as $q)
+                        <option value="{{ $q->id }}" @selected(old('quartier_id') === $q->id)>{{ $q->nom }}</option>
+                    @endforeach
+                </select>
+                @error('quartier_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                <div class="text-muted fs-7 mt-2">Sans affectation active, l'agent peut se connecter mais ne peut pas recenser.</div>
+            </div>
+
             <!-- Section 3: Notes & Observations -->
             <div class="mb-8">
                 <h5 class="text-primary fw-bold mb-4"><i class="fas fa-sticky-note text-primary me-2"></i>3. Observations terrain & Détails RH</h5>

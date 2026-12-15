@@ -184,7 +184,7 @@
                     <div class="tab-pane fade" id="affectations_pane" role="tabpanel">
                         <div class="d-flex align-items-center justify-content-between mb-4">
                             <h4 class="fw-bold text-gray-900 m-0">Secteurs géographiques délégués</h4>
-                            <span class="text-muted fs-8">Historique et attributions de collecte active</span>
+                            <a href="{{ route('affectation.create', ['agent_id' => $agent->id]) }}" class="btn btn-sm btn-primary">Affecter</a>
                         </div>
 
                         @if($agent->affectations->count() > 0)
@@ -224,11 +224,7 @@
                                                 <td>{{ $aff->date_debut ? \Carbon\Carbon::parse($aff->date_debut)->format('d/m/Y') : 'Immédiat' }}</td>
                                                 <td>{{ $aff->date_fin ? \Carbon\Carbon::parse($aff->date_fin)->format('d/m/Y') : '-' }}</td>
                                                 <td class="text-center">
-                                                    @if($aff->statut == 'actif')
-                                                        <span class="badge bg-light-success text-success py-1 px-3 fs-8">ACTIF</span>
-                                                    @else
-                                                        <span class="badge bg-light-secondary text-muted py-1 px-3 fs-8">TERMINÉ</span>
-                                                    @endif
+                                                    <a href="{{ route('affectation.show', $aff) }}">@include('affectation._etat')</a>
                                                 </td>
                                             </tr>
                                         @endforeach
