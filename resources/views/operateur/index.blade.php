@@ -66,7 +66,7 @@
                             <td>
                                 <div class="d-flex flex-column">
                                     <a href="{{ route('operateur.show', $op) }}" class="text-gray-800 text-hover-primary fw-bold fs-6">{{ $op->nom_entreprise ?? $op->nom_commercial }}</a>
-                                    <span class="text-muted fs-7">{{ $op->adresse }}</span>
+                                    <span class="text-muted fs-7">{{ $op->adresse ?: 'Adresse non renseignée' }}</span>
                                 </div>
                             </td>
                             <td>

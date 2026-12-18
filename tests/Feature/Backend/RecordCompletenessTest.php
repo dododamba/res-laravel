@@ -66,7 +66,7 @@ class RecordCompletenessTest extends TestCase
         $this->assertSame([], $r->members);
         $this->assertTrue($r->attributes['est_incomplet']);
         // FORM-001 : champs obligatoires seulement ; les facultatifs restent NULL sans être signalés.
-        $this->assertEqualsCanonicalizing(['members', 'chef', 'quartier_id', 'adresse'], $r->attributes['champs_manquants']);
+        $this->assertEqualsCanonicalizing(['members', 'chef', 'quartier_id'], $r->attributes['champs_manquants']);
     }
 
     public function test_menage_ancien_format_chef_devient_membre_et_compteurs_calcules(): void
@@ -124,7 +124,7 @@ class RecordCompletenessTest extends TestCase
         $this->assertNull($r->attributes['nombre_enfants']);
         $this->assertNull($r->attributes['nombre_hommes']);
         $this->assertSame(2, $r->attributes['nombre_personnes']);
-        $this->assertEqualsCanonicalizing(['members.1.sexe', 'members.1.prenom', 'quartier_id', 'adresse'], $r->missingFields);
+        $this->assertEqualsCanonicalizing(['members.1.sexe', 'members.1.prenom', 'quartier_id'], $r->missingFields);
         $this->assertNotContains('chef', $r->missingFields);
     }
 
@@ -166,7 +166,7 @@ class RecordCompletenessTest extends TestCase
         $this->assertNull($r->attributes['effectif_hommes']);
         $this->assertNull($r->attributes['effectif_femmes']);
         $this->assertSame('micro', $r->attributes['taille']->value);
-        $this->assertEqualsCanonicalizing(['promoteur_nom', 'adresse', 'quartier_id', 'categorie_id'], $r->missingFields);
+        $this->assertEqualsCanonicalizing(['promoteur_nom', 'quartier_id', 'categorie_id'], $r->missingFields);
     }
 
     public function test_habitat_compteurs_absents_restent_null(): void
@@ -177,7 +177,8 @@ class RecordCompletenessTest extends TestCase
         $this->assertNull($r->attributes['nombre_hommes']);
         $this->assertNull($r->attributes['adresse']);
         $this->assertSame(TypeBatiment::first()->id, $r->attributes['type_construction_id']);
-        $this->assertContains('adresse', $r->missingFields);
+        $this->assertNotContains('adresse', $r->missingFields); // DEC-085 : facultative
+        $this->assertContains('usage_principal_id', $r->missingFields);
         $this->assertNotContains('type_construction_id', $r->missingFields);
     }
 
@@ -230,7 +231,8 @@ class RecordCompletenessTest extends TestCase
         $this->assertNull($maison->nombre_femmes);
         $this->assertNull($maison->nombre_enfants);
         $this->assertTrue($maison->est_incomplet);
-        $this->assertContains('adresse', $maison->champs_manquants);
+        $this->assertNotContains('adresse', $maison->champs_manquants); // DEC-085 : facultative
+        $this->assertContains('type_construction_id', $maison->champs_manquants);
     }
 
     public function test_post_maison_type_en_libelle_approche_refuse(): void

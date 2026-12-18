@@ -26,9 +26,9 @@ class MaisonController extends Controller
     private function rules(): array
     {
         return [
-            // FORM-001 : porte et carré facultatifs (la porte est un texte, comme sur le mobile : « 12B »).
+            // FORM-001 / DEC-085 : adresse, porte et carré facultatifs (la porte est un texte, comme sur le mobile : « 12B »).
             'numero_porte' => ['nullable', 'regex:/^.{1,50}$/u'],
-            'adresse' => 'required|string|max:255',
+            'adresse' => 'nullable|string|max:255',
             'quartier_id' => 'required_without:carre_id|nullable|exists:quartiers,id',
             'carre_id' => 'nullable|exists:carres,id',
             'reference_cadastrale' => 'nullable|string|max:255',

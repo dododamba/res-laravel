@@ -35,7 +35,7 @@ use Ramsey\Uuid\Uuid;
  * - Champ attendu absent → ajouté à `missingFields` ; la fiche est acceptée « incomplète »
  *   (`est_incomplet = true`, `champs_manquants` = liste). Champs attendus = champs OBLIGATOIRES des
  *   formulaires mobiles seulement (classe A de FORM_SIMPLIFICATION/02_VALIDATION_MATRIX.md, FORM-001) :
- *   un champ facultatif absent (téléphone, carré, secteur, âge…) reste NULL sans marquer la fiche.
+ *   un champ facultatif absent (adresse, téléphone, carré, secteur, âge…) reste NULL sans marquer la fiche.
  * - Modification (`$existing` fourni) : clé ABSENTE du corps → valeur du serveur conservée ; clé transmise
  *   vide ou null → champ effacé (BE-043 pour l'opérateur, étendu au ménage et à l'habitat par FORM-001).
  * - Donnée invalide (type, format, id de référentiel inconnu, plus d'un « Chef ») → `errors` ; l'appelant
@@ -245,10 +245,9 @@ class RecordCompletenessService
             $missing[] = 'nombre_handicapes';
         }
 
-        foreach (['quartier_id', 'adresse'] as $field) {
-            if ($attributes[$field] === null) {
-                $missing[] = $field;
-            }
+        // DEC-085 : l'adresse est facultative, seul le quartier situe obligatoirement la fiche.
+        if ($attributes['quartier_id'] === null) {
+            $missing[] = 'quartier_id';
         }
 
         // --- Besoins prioritaires (par id uniquement) ----------------------------------------
@@ -352,9 +351,9 @@ class RecordCompletenessService
         // Carré connu sans quartier (ancienne API) : le quartier se lit dans le référentiel, il n'est pas deviné.
         $attributes['quartier_id'] ??= LocationConsistency::quartierOfCarre($attributes['carre_id']);
 
-        // FORM-001 : champs obligatoires du formulaire habitat. Porte, carré, foncier, eau, énergie,
+        // FORM-001 / DEC-085 : champs obligatoires du formulaire habitat. Adresse, porte, carré, foncier, eau, énergie,
         // assainissement et déchets sont facultatifs.
-        $expected = ['quartier_id', 'adresse', 'type_construction_id', 'usage_principal_id'];
+        $expected = ['quartier_id', 'type_construction_id', 'usage_principal_id'];
         $missing = array_values(array_filter($expected, fn ($f) => $attributes[$f] === null && ! isset($errors[$f])));
 
         return $this->result($attributes, $missing, $errors);
@@ -462,7 +461,7 @@ class RecordCompletenessService
 
         // FORM-001 : champs obligatoires du formulaire opérateur. L'effectif le reste : il décide de la taxe
         // d'enseigne et de la taille, et la créance est figée à sa création (TaxAssignmentService).
-        $expected = ['nom_commercial', 'promoteur_nom', 'adresse', 'quartier_id', 'categorie_id', 'effectif_total'];
+        $expected = ['nom_commercial', 'promoteur_nom', 'quartier_id', 'categorie_id', 'effectif_total'];
         $missing = array_values(array_filter($expected, fn ($f) => $attributes[$f] === null && ! isset($errors[$f])));
 
         return $this->result($attributes, $missing, $errors);

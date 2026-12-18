@@ -87,8 +87,8 @@
                 </div>
                 <div class="row g-6">
                     <div class="col-md-12">
-                        <label class="required form-label">Adresse physique / Repère</label>
-                        <input type="text" name="adresse" class="form-control form-control-solid @error('adresse') is-invalid @enderror" value="{{ old('adresse', $recensement->adresse) }}" required />
+                        <label class="form-label">Adresse physique / Repère</label>
+                        <input type="text" name="adresse" class="form-control form-control-solid @error('adresse') is-invalid @enderror" value="{{ old('adresse', $recensement->adresse) }}" />
                         @error('adresse')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
                 </div>

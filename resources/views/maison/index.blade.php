@@ -72,7 +72,7 @@
                         <tr>
                             <td>
                                 <div class="d-flex flex-column">
-                                    <a href="{{ route('maison.show', $maison) }}" class="text-gray-800 text-hover-primary fw-bold fs-6">{{ $maison->adresse }}</a>
+                                    <a href="{{ route('maison.show', $maison) }}" class="text-gray-800 text-hover-primary fw-bold fs-6">{{ $maison->adresse ?: 'Adresse non renseignée' }}</a>
                                     <span class="text-muted fs-7">Cadastre : {{ $maison->reference_cadastrale ?? 'Non renseigné' }}</span>
                                 </div>
                             </td>

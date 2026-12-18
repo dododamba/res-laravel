@@ -79,7 +79,7 @@ class SyncNormalizationTest extends TestCase
         $this->assertSame('incomplete', $r['status']);
         $this->assertNull($r['reason']);
         // FORM-001 : seuls les champs obligatoires sont signalés (téléphone, besoins et handicap sont facultatifs).
-        $this->assertEqualsCanonicalizing(['members', 'chef', 'adresse'], $r['missing_fields']);
+        $this->assertEqualsCanonicalizing(['members', 'chef'], $r['missing_fields']);
 
         $rec = Recensement::withoutGlobalScopes()->find($m['uuid']);
         $this->assertTrue($rec->est_incomplet);

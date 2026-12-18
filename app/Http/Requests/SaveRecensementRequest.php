@@ -40,7 +40,7 @@ class SaveRecensementRequest extends FormRequest
             'secteur_id' => 'nullable|exists:secteurs,id',
             'avenue_id' => 'nullable|exists:avenues,id',
             'numeroPorte' => 'nullable|string|max:50',
-            'adresse' => 'required|string|max:255',
+            'adresse' => 'nullable|string|max:255',
 
             // Démographie & Composition (vide = inconnu, jamais 0 par défaut : DEC-019)
             'nombrePersonnes' => 'nullable|integer|min:1',

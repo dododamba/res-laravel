@@ -367,7 +367,7 @@ class ProfileAndAuditTest extends TestCase
      *    les membres réellement transmis (DEC-042) : ici le chef seul → personnes 1, hommes 1, femmes 0 ;
      *  - instruction « Supérieur » du chef → instruction_superieur 1 (inchangé ; identique en portée
      *    « chef » ou « tous » DEC-045, le ménage n'ayant qu'un membre) ;
-     *  - adresse absente → fiche « incomplete » (DEC-019), jamais une adresse inventée.
+     *  - adresse absente → fiche acceptée, adresse NULL (DEC-085), jamais une adresse inventée.
      */
     public function test_api_synchronisation_compatibilite_ionic_payload(): void
     {
@@ -425,9 +425,10 @@ class ProfileAndAuditTest extends TestCase
         $response->assertStatus(200);
         $response->assertJsonPath('status', 'success');
         $response->assertJsonPath('data.recensements.0', $uuid);
-        $response->assertJsonPath('data.results.0.status', 'incomplete');
+        $response->assertJsonPath('data.results.0.status', 'accepted');
         $response->assertJsonPath('data.results.0.server_status', 'soumis');
-        $this->assertContains('adresse', $response->json('data.results.0.missing_fields'));
+        $this->assertSame([], $response->json('data.results.0.missing_fields'));
+        $this->assertDatabaseHas('recensements', ['id' => $uuid, 'adresse' => null]);
 
         // Check correct mapped database insertion
         $this->assertDatabaseHas('recensements', [

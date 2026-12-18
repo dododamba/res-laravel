@@ -23,7 +23,7 @@
     <div class="card-body p-6">
         <div class="row align-items-center">
             <div class="col-md-7">
-                <h3 class="fw-bold text-dark mb-1">Adresse : {{ $maison->adresse }} (Porte {{ $maison->numero_porte }})</h3>
+                <h3 class="fw-bold text-dark mb-1">Adresse : {{ $maison->adresse ?: 'non renseignée' }} ({{ $maison->numero_porte ? 'Porte '.$maison->numero_porte : 'sans numéro de porte' }})</h3>
                 @if($maison->reference_cadastrale)
                     <div class="text-danger fw-bold fs-7 mb-2">Référence Cadastrale : {{ $maison->reference_cadastrale }}</div>
                 @endif

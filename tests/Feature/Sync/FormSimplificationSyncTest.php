@@ -50,7 +50,7 @@ class FormSimplificationSyncTest extends TestCase
     /** Champs obligatoires seulement. */
     private function minimal(string $type): array
     {
-        return ['uuid' => (string) Str::uuid(), 'quartierId' => $this->q->id, 'adresse' => 'TEST_Rue '.Str::random(6)] + match ($type) {
+        return ['uuid' => (string) Str::uuid(), 'quartierId' => $this->q->id] + match ($type) {
             'habitats' => ['typeHabitation' => $this->type->id, 'usage' => $this->usage->id],
             'menages' => ['members' => [
                 ['uuid' => (string) Str::uuid(), 'nom' => 'TEST_Chef', 'prenom' => 'TEST_P', 'sexe' => 'F', 'lien' => 'Chef'],
@@ -62,10 +62,10 @@ class FormSimplificationSyncTest extends TestCase
 
     /** Champs facultatifs de chaque formulaire : clé mobile => colonne. */
     private const FACULTATIFS = [
-        'habitats' => ['carreId' => 'carre_id', 'numeroPorte' => 'numero_porte', 'statutFoncier' => 'statut_foncier_id', 'accesEau' => 'source_eau_id',
+        'habitats' => ['adresse' => 'adresse', 'carreId' => 'carre_id', 'numeroPorte' => 'numero_porte', 'statutFoncier' => 'statut_foncier_id', 'accesEau' => 'source_eau_id',
             'accesElectricite' => 'source_energie_id', 'accesAssainissement' => 'assainissement_id', 'gestionDechets' => 'gestion_dechet_id', 'proprietaireTelephone' => 'proprietaire_telephone'],
-        'menages' => ['carreId' => 'carre_id', 'secteur_id' => 'secteur_id', 'numeroPorte' => 'numero_porte', 'telephonePrincipal' => 'chef_telephone', 'telephoneSecondaire' => 'chef_telephone2', 'observations' => 'observations'],
-        'operateurs' => ['carreId' => 'carre_id', 'secteur_id' => 'secteur_id', 'telephone' => 'telephone', 'email' => 'email', 'rccm' => 'rccm', 'nif' => 'nif', 'raisonSociale' => 'nom_entreprise', 'dateCreation' => 'date_creation_activite'],
+        'menages' => ['adresse' => 'adresse', 'carreId' => 'carre_id', 'secteur_id' => 'secteur_id', 'numeroPorte' => 'numero_porte', 'telephonePrincipal' => 'chef_telephone', 'telephoneSecondaire' => 'chef_telephone2', 'observations' => 'observations'],
+        'operateurs' => ['adresse' => 'adresse', 'carreId' => 'carre_id', 'secteur_id' => 'secteur_id', 'telephone' => 'telephone', 'email' => 'email', 'rccm' => 'rccm', 'nif' => 'nif', 'raisonSociale' => 'nom_entreprise', 'dateCreation' => 'date_creation_activite'],
     ];
 
     private const MODELES = ['habitats' => Maison::class, 'menages' => Recensement::class, 'operateurs' => Operateur::class];
@@ -119,10 +119,13 @@ class FormSimplificationSyncTest extends TestCase
     #[DataProvider('formulaires')]
     public function test_champ_obligatoire_absent_signale_ou_refuse(string $type): void
     {
-        $sansAdresse = $this->minimal($type);
-        unset($sansAdresse['adresse']);
-        $r = $this->push($type, $sansAdresse);
-        $this->assertSame(['incomplete', ['adresse']], [$r['status'], $r['missing_fields']]);
+        [$cle, $signale] = ['habitats' => ['usage', 'usage_principal_id'], 'menages' => ['members', 'chef'], 'operateurs' => ['effectif', 'effectif_total']][$type];
+        $incomplet = $this->minimal($type);
+        unset($incomplet[$cle]);
+        $r = $this->push($type, $incomplet);
+        $this->assertSame('incomplete', $r['status']);
+        $this->assertContains($signale, $r['missing_fields']);
+        $this->assertNotContains('adresse', $r['missing_fields'], 'DEC-085 : adresse facultative');
 
         $sansQuartier = $this->minimal($type);
         unset($sansQuartier['quartierId']);

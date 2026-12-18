@@ -38,8 +38,8 @@
                     
                     <!-- Adresse -->
                     <div class="col-md-8 fv-row">
-                        <label class="required fs-6 fw-semibold mb-2">Adresse</label>
-                        <input type="text" name="adresse" class="form-control form-control-solid @error('adresse') is-invalid @enderror" value="{{ old('adresse') }}" required />
+                        <label class="fs-6 fw-semibold mb-2">Adresse</label>
+                        <input type="text" name="adresse" class="form-control form-control-solid @error('adresse') is-invalid @enderror" value="{{ old('adresse') }}" />
                         @error('adresse')
                             <div class="invalid-feedback">{{ $message }}</div>
                         @enderror

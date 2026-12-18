@@ -25,10 +25,10 @@ class FormSimplificationWebTest extends TestCase
     private const MODELES = ['maison' => Maison::class, 'recensement' => Recensement::class, 'operateur' => Operateur::class];
 
     private const FACULTATIFS = [
-        'maison' => ['numero_porte', 'carre_id', 'nombre_hommes', 'nombre_femmes', 'nombre_enfants'],
-        'recensement' => ['chefAge', 'chefTelephone', 'carre_id', 'numeroPorte', 'nombrePersonnes', 'nombreHommes', 'nombreFemmes', 'nombreEnfants',
+        'maison' => ['adresse', 'numero_porte', 'carre_id', 'nombre_hommes', 'nombre_femmes', 'nombre_enfants'],
+        'recensement' => ['adresse', 'chefAge', 'chefTelephone', 'carre_id', 'numeroPorte', 'nombrePersonnes', 'nombreHommes', 'nombreFemmes', 'nombreEnfants',
             'nombreJeunes', 'nombreHandicapes', 'instructionAucun', 'instructionPrimaire', 'instructionSecondaire', 'instructionSuperieur'],
-        'operateur' => ['nom_entreprise', 'telephone', 'carre_id', 'effectif_hommes', 'effectif_femmes', 'effectif_permanents', 'effectif_temporaires'],
+        'operateur' => ['adresse', 'nom_entreprise', 'telephone', 'carre_id', 'effectif_hommes', 'effectif_femmes', 'effectif_permanents', 'effectif_temporaires'],
     ];
 
     private User $admin;
@@ -49,9 +49,9 @@ class FormSimplificationWebTest extends TestCase
     private function formulaire(string $type, array $extra = []): array
     {
         $obligatoires = match ($type) {
-            'maison' => ['adresse' => 'TEST_Rue', 'quartier_id' => $this->q->id],
-            'recensement' => ['chefNom' => 'TEST_N', 'chefPrenom' => 'TEST_P', 'chefSexe' => 'F', 'adresse' => 'TEST_Rue', 'quartier_id' => $this->q->id],
-            'operateur' => ['nom_commercial' => 'TEST_Op', 'promoteur_nom' => 'TEST_N', 'promoteur_prenom' => 'TEST_P', 'adresse' => 'TEST_Rue', 'quartier_id' => $this->q->id, 'effectif_total' => 2,
+            'maison' => ['quartier_id' => $this->q->id],
+            'recensement' => ['chefNom' => 'TEST_N', 'chefPrenom' => 'TEST_P', 'chefSexe' => 'F', 'quartier_id' => $this->q->id],
+            'operateur' => ['nom_commercial' => 'TEST_Op', 'promoteur_nom' => 'TEST_N', 'promoteur_prenom' => 'TEST_P', 'quartier_id' => $this->q->id, 'effectif_total' => 2,
                 'categorie_id' => CategorieOperateur::firstOrCreate(['code' => 'TEST-CAT'], ['nom' => 'TEST_Cat', 'slug' => 'test-cat'])->id,
                 'campagne_id' => Campagne::firstOrCreate(['slug' => 'test-camp'], ['uuid' => (string) Str::uuid(), 'nom' => 'TEST_Camp'])->id],
         };
@@ -72,6 +72,10 @@ class FormSimplificationWebTest extends TestCase
         $this->assertSame([$this->q->id, null], [$fiche->quartier_id, $fiche->carre_id]);
         $this->get("/$type/{$fiche->id}")->assertOk();
         $this->get("/$type")->assertOk();
+        $this->assertNull($fiche->adresse);
+        if ($type !== 'operateur') {
+            $this->get("/$type/{$fiche->id}")->assertSeeText('on renseignée', false);
+        }
 
         // Renseigner le carré, puis le retirer : le retrait est bien enregistré.
         $this->put("/$type/{$fiche->id}", $this->formulaire($type, ['carre_id' => $this->c->id]))->assertSessionHasNoErrors();

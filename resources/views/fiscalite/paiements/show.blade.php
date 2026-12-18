@@ -32,7 +32,7 @@
                         <span class="text-muted">RCCM :</span> {{ $paiement->taxeOperateur?->operateur?->rccm ?? '-' }} | <span class="text-muted">NIF :</span> {{ $paiement->taxeOperateur?->operateur?->nif ?? '-' }}
                     </div>
                     <div class="fs-6 text-gray-700 fw-semibold">
-                        <span class="text-muted">Localisation :</span> {{ $paiement->taxeOperateur?->operateur?->quartier?->nom ?? 'Quartier non défini' }}, {{ $paiement->taxeOperateur?->operateur?->adresse }}
+                        <span class="text-muted">Localisation :</span> {{ $paiement->taxeOperateur?->operateur?->quartier?->nom ?? 'Quartier non défini' }}, {{ $paiement->taxeOperateur?->operateur?->adresse ?: 'adresse non renseignée' }}
                     </div>
                 </div>
             </div>

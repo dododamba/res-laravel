@@ -44,7 +44,7 @@
                 </div>
                 <div class="d-flex justify-content-between py-2">
                     <span class="text-muted">Adresse / Porte</span>
-                    <span class="fw-bold text-gray-900">{{ $recensement->adresse }} (Porte {{ $recensement->numero_porte }})</span>
+                    <span class="fw-bold text-gray-900">{{ $recensement->adresse ?: 'Non renseignée' }} ({{ $recensement->numero_porte ? 'Porte '.$recensement->numero_porte : 'sans numéro de porte' }})</span>
                 </div>
             </div>
         </div>

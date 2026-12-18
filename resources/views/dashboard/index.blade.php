@@ -215,7 +215,7 @@
                                     @forelse($recentMaisons as $maison)
                                         <tr>
                                             <td class="ps-3">
-                                                <a href="{{ route('maison.show', $maison) }}" class="text-gray-900 fw-bold text-hover-primary fs-7 d-block">{{ \App\Helpers\ThemeHelper::truncate($maison->adresse, 38) }}</a>
+                                                <a href="{{ route('maison.show', $maison) }}" class="text-gray-900 fw-bold text-hover-primary fs-7 d-block">{{ \App\Helpers\ThemeHelper::truncate($maison->adresse ?: 'Adresse non renseignée', 38) }}</a>
                                                 <span class="text-muted fs-8">{{ $maison->carre?->nom ?? '-' }}</span>
                                             </td>
                                             <td class="fs-7 fw-bold text-gray-900">{{ $maison->numero_porte }}</td>
