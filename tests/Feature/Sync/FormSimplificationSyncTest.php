@@ -288,6 +288,34 @@ class FormSimplificationSyncTest extends TestCase
         $this->assertSame(2, MembreMenage::where('recensement_id', $f->id)->whereNull('age')->count());
     }
 
+    /** Corps exact du mobile : `chefAge` absent (jamais saisi), `members[0].age` à null. */
+    public function test_age_du_chef_complete_au_back_office_conserve_sauf_effacement(): void
+    {
+        $m = $this->minimal('menages');
+        $m['members'][0]['age'] = null;
+        $this->push('menages', $m);
+        Recensement::query()->withoutGlobalScopes()->whereKey($m['uuid'])->update(['chef_age' => 47]);
+
+        $this->assertSame('accepted', $this->push('menages', ['adresse' => 'TEST_B2'] + $m)['status']);
+        $this->assertSame(47, $this->fiche('menages', $m)->chef_age);
+
+        // champsEffaces : suivi local du mobile, ignoré par le serveur.
+        $this->assertSame('accepted', $this->push('menages', ['chefAge' => null, 'champsEffaces' => ['chefAge']] + $m)['status']);
+        $this->assertNull($this->fiche('menages', $m)->chef_age);
+    }
+
+    public function test_modification_sans_liste_de_membres_les_conserve(): void
+    {
+        $m = $this->minimal('menages');
+        $this->push('menages', $m);
+        $r = $this->push('menages', ['adresse' => 'TEST_C2'] + array_diff_key($m, ['members' => 1]));
+
+        $this->assertSame('accepted', $r['status'], json_encode($r));
+        $f = $this->fiche('menages', $m);
+        $this->assertSame(['TEST_C2', 'TEST_Chef', 'F', 2], [$f->adresse, $f->chef_nom, $f->chef_sexe, $f->nombre_personnes]);
+        $this->assertSame(2, MembreMenage::where('recensement_id', $f->id)->count());
+    }
+
     public function test_telephone_de_membre_controle(): void
     {
         $m = $this->minimal('menages');

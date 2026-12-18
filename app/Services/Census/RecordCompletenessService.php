@@ -4,6 +4,7 @@ namespace App\Services\Census;
 
 use App\Enums\EntrepriseTaille;
 use App\Models\Maison;
+use App\Models\MembreMenage;
 use App\Models\Operateur;
 use App\Models\Parameters\Assainissement;
 use App\Models\Parameters\Avenue;
@@ -139,6 +140,14 @@ class RecordCompletenessService
 
         // --- Membres (DEC-014) --------------------------------------------------------------
         $rawMembers = $payload['members'] ?? $payload['membres'] ?? [];
+        // FORM-001 : mise à jour sans liste de membres ni identité du chef → membres du serveur conservés.
+        $membersAbsent = $existing !== null && ! $this->hasKey($payload, array_merge(
+            ['members', 'membres'],
+            ...array_values(array_diff_key(self::CHEF_LEGACY_ALIASES, ['telephone' => true])),
+        ));
+        if ($membersAbsent) {
+            $rawMembers = $existing->membres()->get()->map(fn (MembreMenage $m) => $m->getAttributes())->all();
+        }
         if (! is_array($rawMembers)) {
             $errors['members'][] = 'La liste des membres doit être un tableau.';
             $rawMembers = [];
@@ -200,6 +209,13 @@ class RecordCompletenessService
         $attributes['chef_prenom'] = $chef['prenom'] ?? null;
         $attributes['chef_sexe'] = $chef['sexe'] ?? null;
         $attributes['chef_age'] = $chef !== null ? $this->composition->age($chef) : null;
+        // FORM-001 : âge du même chef, inconnu du mobile mais complété au back-office → conservé. Un âge vidé par
+        // l'agent est transmis par la clé `chefAge` à null : il est effacé.
+        if ($chef !== null && $attributes['chef_age'] === null && $existing !== null
+            && ! $this->hasKey($payload, self::CHEF_LEGACY_ALIASES['age'])
+            && [$chef['nom'], $chef['prenom']] === [$existing->chef_nom, $existing->chef_prenom]) {
+            $attributes['chef_age'] = $existing->chef_age;
+        }
         if ($attributes['chef_telephone'] === null && $chef !== null && ! isset($errors['chef_telephone'])) {
             $attributes['chef_telephone'] = $chef['telephone'] ?? null;
         }
@@ -210,6 +226,12 @@ class RecordCompletenessService
         // utilisé seulement si aucun membre ne porte l'information.
         $declaredHandicapes = $this->integer($payload, ['handicap', 'nombreHandicapes', 'nombre_handicapes'], 'nombre_handicapes', $errors, 0);
         $attributes += $this->composition->computeCounters($members, $declaredHandicapes);
+        if ($membersAbsent && $members === []) {
+            // Fiche du back-office sans membre détaillé : identité du chef et compteurs saisis conservés.
+            foreach (['chef_nom', 'chef_prenom', 'chef_sexe', 'chef_age', ...HouseholdCompositionService::COUNTERS] as $column) {
+                $attributes[$column] = $existing->getRawOriginal($column);
+            }
+        }
         // FORM-001 : le handicap est facultatif. Seul un nombre DÉCLARÉ mais inutilisable reste à compléter (DEC-053).
         if ($declaredHandicapes !== null && $attributes['nombre_handicapes'] === null) {
             $missing[] = 'nombre_handicapes';
