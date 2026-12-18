@@ -24,6 +24,9 @@ class DatabaseSeeder extends Seeder
 
             // 4. Initialisation du tableau officiel des taxes municipales
             TaxeSeeder::class,
+
+            // 5. Carrés : complète à 20 chaque quartier déjà présent en base
+            CarreSeeder::class,
         ]);
     }
 }

@@ -49,6 +49,11 @@ php artisan db:seed
 ```
 Les comptes de démonstration ne sont créés **qu'en environnement `local` ou `testing`** (garde dans `UserSeeder`, OPS-009). Dans tout autre environnement (préproduction, production), `db:seed` ne crée **aucun** compte utilisateur.
 
+`CarreSeeder` complète à 20 carrés (« Carré 1 » … « Carré 20 ») chaque quartier **déjà présent en base** ; il ne crée aucun quartier, ne modifie aucun carré existant et peut être relancé. Pour l'exécuter seul, une fois les quartiers saisis :
+```bash
+php artisan db:seed --class=CarreSeeder
+```
+
 ### 5. Création du super-administrateur initial
 Après `db:seed` (le rôle `ROLE_SUPER_ADMIN` doit exister), créez le premier compte administrateur :
 ```bash
