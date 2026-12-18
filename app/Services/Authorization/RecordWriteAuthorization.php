@@ -269,6 +269,12 @@ class RecordWriteAuthorization
             ? $this->inScope($user, $quartierId === null ? null : (string) $quartierId, $carreId === null ? null : (string) $carreId)
             : $isOwner;
 
+        // FORM-001 : fiche saisie sans carré par cet agent, ensuite limité à des carrés de ce quartier. Il peut la
+        // compléter ; la nouvelle localisation, elle, reste contrôlée (un de ses carrés est exigé).
+        if (! $existingInScope && $isOwner && ! $carreId && $quartierId) {
+            $existingInScope = $this->hasCarreAssignmentIn($user, (string) $quartierId);
+        }
+
         if (! $existingInScope) {
             return WriteDecision::deny(
                 WriteDecision::EXISTING_OUT_OF_SCOPE,

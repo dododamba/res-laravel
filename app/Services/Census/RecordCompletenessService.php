@@ -225,7 +225,15 @@ class RecordCompletenessService
         // du ménage (`handicap`) n'est qu'un repli transitoire (config census.menage.handicap_repli_declare),
         // utilisé seulement si aucun membre ne porte l'information.
         $declaredHandicapes = $this->integer($payload, ['handicap', 'nombreHandicapes', 'nombre_handicapes'], 'nombre_handicapes', $errors, 0);
-        $attributes += $this->composition->computeCounters($members, $declaredHandicapes);
+        $counters = $this->composition->computeCounters($members, $declaredHandicapes);
+        if ($existing !== null && $this->composition->sameComposition($members, $existing->membres()->get())) {
+            // FORM-001 : compteur inconnu du calcul (âge ou handicap d'un membre non renseigné) mais complété au
+            // back-office → conservé tant que la composition du ménage n'a pas changé.
+            foreach ($counters as $column => $value) {
+                $counters[$column] = $value ?? $existing->getRawOriginal($column);
+            }
+        }
+        $attributes += $counters;
         if ($membersAbsent && $members === []) {
             // Fiche du back-office sans membre détaillé : identité du chef et compteurs saisis conservés.
             foreach (['chef_nom', 'chef_prenom', 'chef_sexe', 'chef_age', ...HouseholdCompositionService::COUNTERS] as $column) {

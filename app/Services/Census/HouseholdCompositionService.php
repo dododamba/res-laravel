@@ -105,6 +105,21 @@ class HouseholdCompositionService
     }
 
     /**
+     * Mêmes personnes (id) avec les mêmes lien, sexe, âge, handicap et niveau : les données dont dépendent les compteurs.
+     *
+     * @param  iterable<array<string, mixed>|MembreMenage>  $a
+     * @param  iterable<array<string, mixed>|MembreMenage>  $b
+     */
+    public function sameComposition(iterable $a, iterable $b): bool
+    {
+        $signature = fn (iterable $members) => collect($members)->mapWithKeys(fn ($m) => [
+            (string) $this->field($m, 'id') => [$this->isChef($m), $this->sexe($m), $this->age($m), $this->handicape($m), $this->instructionColumn($m)],
+        ])->sortKeys()->all();
+
+        return $signature($a) === $signature($b);
+    }
+
+    /**
      * Enregistre les membres d'un ménage (upsert par id) et retire (suppression logique) ceux qui ne
      * figurent plus dans la liste. À appeler dans la transaction qui enregistre le ménage.
      *

@@ -316,6 +316,44 @@ class FormSimplificationSyncTest extends TestCase
         $this->assertSame(2, MembreMenage::where('recensement_id', $f->id)->count());
     }
 
+    public function test_compteurs_completes_au_back_office_conserves_si_la_composition_ne_change_pas(): void
+    {
+        $m = $this->minimal('menages');
+        $this->push('menages', $m);
+        Recensement::query()->withoutGlobalScopes()->whereKey($m['uuid'])->update(['nombre_enfants' => 1, 'nombre_handicapes' => 1]);
+
+        $this->push('menages', ['adresse' => 'TEST_D2'] + $m);
+        $this->assertSame([1, 1], [$this->fiche('menages', $m)->nombre_enfants, $this->fiche('menages', $m)->nombre_handicapes]);
+
+        // Composition modifiée : l'ancien compteur ne vaut plus rien, il redevient inconnu.
+        $m['members'][] = ['uuid' => (string) Str::uuid(), 'nom' => 'TEST_Bebe', 'prenom' => 'TEST_B', 'sexe' => 'F', 'lien' => 'Enfant'];
+        $this->push('menages', $m);
+        $this->assertSame([3, null], [$this->fiche('menages', $m)->nombre_personnes, $this->fiche('menages', $m)->nombre_enfants]);
+    }
+
+    #[DataProvider('formulaires')]
+    public function test_fiche_sans_carre_completable_par_son_auteur_devenu_limite_a_un_carre(string $type): void
+    {
+        [$auteur, $agent] = $this->fieldAgent('ROLE_ENQUETEUR', [['quartier' => $this->q]]);
+        $m = $this->minimal($type);
+        $this->assertSame('accepted', $this->push($type, $m, $auteur)['status']);
+        $agent->affectations()->update(['carre_id' => $this->c->id]);
+        $this->app->forgetScopedInstances();
+        $auteur = User::findOrFail($auteur->id);
+
+        $voisin = $this->carre($this->q, 'FORM_NON_AFFECTE');
+        $this->assertSame('rejected', $this->push($type, $m + ['carreId' => $voisin->id], $auteur)['status'], 'carré non affecté');
+        $this->assertSame('rejected', $this->push($type, ['adresse' => 'TEST_E1'] + $m, $auteur)['status'], 'sans carré');
+        $this->assertSame('accepted', $this->push($type, $m + ['carreId' => $this->c->id], $auteur)['status']);
+        $this->assertSame($this->c->id, $this->fiche($type, $m)->carre_id);
+
+        // Un autre agent du même carré ne peut toujours pas toucher à une fiche sans carré qui n'est pas la sienne.
+        $autre = $this->minimal($type);
+        $this->push($type, $autre);
+        $this->assertContains($this->push($type, $autre + ['carreId' => $this->c->id], $this->agentUser)['status'], ['rejected', 'conflict']);
+        $this->assertNull($this->fiche($type, $autre)->carre_id);
+    }
+
     public function test_telephone_de_membre_controle(): void
     {
         $m = $this->minimal('menages');
