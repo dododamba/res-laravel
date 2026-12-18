@@ -220,9 +220,9 @@ class SyncPushService
 
         // 2. Normalisation SANS valeur inventée (BE-001 / DEC-019 / BE-022 : référentiels par id exact).
         $normalized = match ($type) {
-            'menage' => $this->completeness->normalizeRecensement($raw),
-            'habitat' => $this->completeness->normalizeMaison($raw),
-            // BE-043 : mise à jour d'un opérateur existant → champ absent du corps = valeur serveur conservée.
+            // BE-043 / FORM-001 : mise à jour d'une fiche existante → champ absent du corps = valeur serveur conservée.
+            'menage' => $this->completeness->normalizeRecensement($raw, $existing instanceof Recensement ? $existing : null),
+            'habitat' => $this->completeness->normalizeMaison($raw, $existing instanceof Maison ? $existing : null),
             'operateur' => $this->completeness->normalizeOperateur($raw, $existing instanceof Operateur ? $existing : null),
         };
         [$documents, $documentErrors] = $type === 'habitat' ? $this->media->prepare($raw['documents'] ?? null) : [[], []];
@@ -297,7 +297,10 @@ class SyncPushService
             } catch (DuplicateRecordException $e) {
                 throw new SyncRecordOutcome(SyncRecordResult::conflict($type, $uuid, 'uuid_collision', $e->getMessage()));
             }
-            $record->priorites()->sync($normalized->priorites);
+            // FORM-001 : besoins absents du corps d'une mise à jour → ceux du serveur sont conservés.
+            if ($isNew || array_key_exists('priorites', $raw) || array_key_exists('priorities', $raw)) {
+                $record->priorites()->sync($normalized->priorites);
+            }
         }
 
         if ($type === 'operateur' && ! $record->taxesAffectees()->exists()) {

@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\MaisonStatut;
 use App\Models\Traits\HasUserFilter;
 use App\Models\Traits\TracksAffectation;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Spatie\MediaLibrary\HasMedia;
@@ -25,6 +26,8 @@ class Maison extends Model implements HasMedia
         'nombre_hommes',
         'nombre_femmes',
         'nombre_enfants',
+        // FORM-001 : quartier de la fiche (le carré est facultatif)
+        'quartier_id',
         'carre_id',
         'recensement_id',
         'reference_cadastrale',
@@ -121,6 +124,28 @@ class Maison extends Model implements HasMedia
     public function carre()
     {
         return $this->belongsTo(Parameters\Carre::class, 'carre_id');
+    }
+
+    /**
+     * Le quartier enregistré sur la fiche (FORM-001). NULL sur les fiches antérieures : voir quartierRattache().
+     */
+    public function quartier()
+    {
+        return $this->belongsTo(Parameters\Quartier::class, 'quartier_id');
+    }
+
+    /** Quartier de l'habitation : celui de son carré s'il est connu, sinon celui de la fiche. */
+    public function quartierRattache(): ?Parameters\Quartier
+    {
+        return $this->carre?->quartier ?? $this->quartier;
+    }
+
+    /** Habitations d'un ou plusieurs quartiers, avec ou sans carré. */
+    public function scopeDansQuartiers(Builder $query, array $quartierIds): Builder
+    {
+        return $query->where(fn ($q) => $q
+            ->whereHas('carre', fn ($c) => $c->whereIn('quartier_id', $quartierIds))
+            ->orWhere(fn ($s) => $s->whereNull($this->qualifyColumn('carre_id'))->whereIn($this->qualifyColumn('quartier_id'), $quartierIds)));
     }
 
     /**

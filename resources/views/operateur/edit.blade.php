@@ -26,8 +26,8 @@
                         @error('nom_commercial')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
                     <div class="col-md-6">
-                        <label class="required form-label">Raison sociale / Entreprise</label>
-                        <input type="text" name="nom_entreprise" class="form-control form-control-solid @error('nom_entreprise') is-invalid @enderror" value="{{ old('nom_entreprise', $operateur->nom_entreprise) }}" required />
+                        <label class="form-label">Raison sociale / Entreprise</label>
+                        <input type="text" name="nom_entreprise" class="form-control form-control-solid @error('nom_entreprise') is-invalid @enderror" value="{{ old('nom_entreprise', $operateur->nom_entreprise) }}" />
                         @error('nom_entreprise')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
                 </div>
@@ -91,8 +91,8 @@
                         </select>
                     </div>
                     <div class="col-md-4">
-                        <label class="required form-label">Carré</label>
-                        <select name="carre_id" class="form-select form-select-solid @error('carre_id') is-invalid @enderror" required>
+                        <label class="form-label">Carré (facultatif)</label>
+                        <select name="carre_id" class="form-select form-select-solid @error('carre_id') is-invalid @enderror">
                             @foreach($carres as $c)
                                 <option value="{{ $c->id }}" {{ old('carre_id', $operateur->carre_id) == $c->id ? 'selected' : '' }}>{{ $c->nom }}</option>
                             @endforeach
@@ -114,20 +114,20 @@
                         @error('effectif_total')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
                     <div class="col-md-2">
-                        <label class="required form-label">Hommes</label>
-                        <input type="number" name="effectif_hommes" class="form-control form-control-solid" value="{{ old('effectif_hommes', $operateur->effectif_hommes) }}" min="0" required />
+                        <label class="form-label">Hommes</label>
+                        <input type="number" name="effectif_hommes" class="form-control form-control-solid" value="{{ old('effectif_hommes', $operateur->effectif_hommes) }}" min="0" />
                     </div>
                     <div class="col-md-2">
-                        <label class="required form-label">Femmes</label>
-                        <input type="number" name="effectif_femmes" class="form-control form-control-solid" value="{{ old('effectif_femmes', $operateur->effectif_femmes) }}" min="0" required />
+                        <label class="form-label">Femmes</label>
+                        <input type="number" name="effectif_femmes" class="form-control form-control-solid" value="{{ old('effectif_femmes', $operateur->effectif_femmes) }}" min="0" />
                     </div>
                     <div class="col-md-3">
-                        <label class="required form-label">Permanents</label>
-                        <input type="number" name="effectif_permanents" class="form-control form-control-solid" value="{{ old('effectif_permanents', $operateur->effectif_permanents) }}" min="0" required />
+                        <label class="form-label">Permanents</label>
+                        <input type="number" name="effectif_permanents" class="form-control form-control-solid" value="{{ old('effectif_permanents', $operateur->effectif_permanents) }}" min="0" />
                     </div>
                     <div class="col-md-3">
-                        <label class="required form-label">Temporaires</label>
-                        <input type="number" name="effectif_temporaires" class="form-control form-control-solid" value="{{ old('effectif_temporaires', $operateur->effectif_temporaires) }}" min="0" required />
+                        <label class="form-label">Temporaires</label>
+                        <input type="number" name="effectif_temporaires" class="form-control form-control-solid" value="{{ old('effectif_temporaires', $operateur->effectif_temporaires) }}" min="0" />
                     </div>
                 </div>
             </div>

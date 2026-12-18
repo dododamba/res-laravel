@@ -150,7 +150,8 @@ class SyncOperateurUpdateKeepsAbsentFieldsTest extends TestCase
         $this->assertNull($op->effectif_total);
         $this->assertNull($op->gps_latitude);
         $this->assertNull($op->telephone);
-        $this->assertContains('telephone', $op->champs_manquants);
+        $this->assertNotContains('telephone', $op->champs_manquants, 'FORM-001 : téléphone facultatif');
+        $this->assertContains('effectif_total', $op->champs_manquants);
     }
 
     public function test_rejeu_identique_de_la_mise_a_jour_aucune_ecriture(): void

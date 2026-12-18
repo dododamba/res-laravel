@@ -121,10 +121,10 @@
                         <span class="fw-bold">{{ $maison->carre?->nom ?? 'Non défini' }}</span>
                     </div>
                     
-                    @if($maison->carre?->quartier)
+                    @if($maison->quartierRattache())
                         <div class="d-flex justify-content-between border-bottom pb-2">
-                            <span class="fw-semibold">Quartier Parent :</span>
-                            <span class="fw-bold">{{ $maison->carre->quartier->nom }}</span>
+                            <span class="fw-semibold">Quartier :</span>
+                            <span class="fw-bold">{{ $maison->quartierRattache()->nom }}</span>
                         </div>
                     @endif
 

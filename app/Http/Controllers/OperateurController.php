@@ -9,6 +9,8 @@ use App\Models\Operateur;
 use App\Models\Parameters\Carre;
 use App\Models\Parameters\CategorieOperateur;
 use App\Models\Parameters\Quartier;
+use App\Rules\Telephone;
+use App\Services\Census\LocationConsistency;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -30,22 +32,28 @@ class OperateurController extends Controller
 
         return [
             'nom_commercial' => 'required|string|max:255',
-            'nom_entreprise' => 'required|string|max:255',
+            'nom_entreprise' => 'nullable|string|max:255',
             'promoteur_nom' => 'required|string|max:100',
             'promoteur_prenom' => 'required|string|max:100',
-            'telephone' => 'nullable|string|max:255',
+            'telephone' => ['nullable', 'string', new Telephone],
             'adresse' => 'nullable|string|max:255',
             'rccm' => 'nullable|string|max:50|unique:operateurs,rccm'.$ignore,
             'nif' => 'nullable|string|max:50|unique:operateurs,nif'.$ignore,
             'categorie_id' => 'required|exists:categorie_operateurs,id',
             'campagne_id' => 'required|exists:campagnes,id',
             'quartier_id' => 'required|exists:quartiers,id',
-            'carre_id' => 'required|exists:carres,id',
-            'effectif_hommes' => 'required|integer|min:0',
-            'effectif_femmes' => 'required|integer|min:0',
+            // FORM-001 : carré facultatif, mais du quartier choisi.
+            'carre_id' => ['nullable', 'exists:carres,id', function ($attribute, $value, $fail) {
+                if ($message = LocationConsistency::carreError($value, request('quartier_id'))) {
+                    $fail($message);
+                }
+            }],
+            // Répartition inconnue = vide (seul le total est indispensable au calcul des taxes).
+            'effectif_hommes' => 'nullable|integer|min:0',
+            'effectif_femmes' => 'nullable|integer|min:0',
             'effectif_total' => 'required|integer|min:0',
-            'effectif_permanents' => 'required|integer|min:0',
-            'effectif_temporaires' => 'required|integer|min:0',
+            'effectif_permanents' => 'nullable|integer|min:0',
+            'effectif_temporaires' => 'nullable|integer|min:0',
             'gps_latitude' => 'nullable|numeric|between:-90,90',
             'gps_longitude' => 'nullable|numeric|between:-180,180',
             'photo_commerce' => 'nullable|image|max:5120',
@@ -108,7 +116,7 @@ class OperateurController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate($this->rules());
-        Gate::authorize('create', [Operateur::class, $data['quartier_id'], $data['carre_id']]); // SEC-024 : rôle + zone
+        Gate::authorize('create', [Operateur::class, $data['quartier_id'], $data['carre_id'] ?? null]); // SEC-024 : rôle + zone
 
         // Validation croisée des effectifs (Règles métiers Symfony d'origine)
         $total = (int) $request->input('effectif_total');
@@ -117,10 +125,10 @@ class OperateurController extends Controller
         $permanents = (int) $request->input('effectif_permanents');
         $temporaires = (int) $request->input('effectif_temporaires');
 
-        if ($total !== ($hommes + $femmes)) {
+        if ($request->filled(['effectif_hommes', 'effectif_femmes']) && $total !== ($hommes + $femmes)) {
             return back()->withInput()->withErrors(['effectif_total' => 'L\'effectif total doit être exactement égal à la somme hommes + femmes.']);
         }
-        if ($total !== ($permanents + $temporaires)) {
+        if ($request->filled(['effectif_permanents', 'effectif_temporaires']) && $total !== ($permanents + $temporaires)) {
             return back()->withInput()->withErrors(['effectif_total' => 'L\'effectif total doit être exactement égal à la somme permanents + temporaires.']);
         }
 
@@ -212,7 +220,7 @@ class OperateurController extends Controller
     public function update(Request $request, Operateur $operateur)
     {
         $data = $request->validate($this->rules($operateur));
-        Gate::authorize('update', [$operateur, $data['quartier_id'], $data['carre_id']]); // SEC-024 : rôle + zone + propriétaire
+        Gate::authorize('update', [$operateur, $data['quartier_id'], $data['carre_id'] ?? null]); // SEC-024 : rôle + zone + propriétaire
 
         $total = (int) $request->input('effectif_total');
         $hommes = (int) $request->input('effectif_hommes');
@@ -220,10 +228,10 @@ class OperateurController extends Controller
         $permanents = (int) $request->input('effectif_permanents');
         $temporaires = (int) $request->input('effectif_temporaires');
 
-        if ($total !== ($hommes + $femmes)) {
+        if ($request->filled(['effectif_hommes', 'effectif_femmes']) && $total !== ($hommes + $femmes)) {
             return back()->withInput()->withErrors(['effectif_total' => 'L\'effectif total doit être exactement égal à la somme hommes + femmes.']);
         }
-        if ($total !== ($permanents + $temporaires)) {
+        if ($request->filled(['effectif_permanents', 'effectif_temporaires']) && $total !== ($permanents + $temporaires)) {
             return back()->withInput()->withErrors(['effectif_total' => 'L\'effectif total doit être exactement égal à la somme permanents + temporaires.']);
         }
 

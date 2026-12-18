@@ -40,6 +40,16 @@
                             <td colspan="6" class="text-center text-muted py-10">Aucun carré répertorié dans ce quartier.</td>
                         </tr>
                     @endforelse
+                    @if(($carreStats['sans_carre']['fiches_collectees'] ?? 0) > 0)
+                        <tr>
+                            <td class="text-muted">Sans carré renseigné</td>
+                            <td class="text-center">{{ $carreStats['sans_carre']['menages'] }}</td>
+                            <td class="text-center">{{ $carreStats['sans_carre']['habitats'] }}</td>
+                            <td class="text-center">{{ $carreStats['sans_carre']['operateurs'] }}</td>
+                            <td class="text-center fw-bold">{{ $carreStats['sans_carre']['fiches_collectees'] }}</td>
+                            <td class="text-end">{{ number_format($carreStats['sans_carre']['montantEncaisse']) }} FCFA</td>
+                        </tr>
+                    @endif
                 </tbody>
             </table>
         </div>

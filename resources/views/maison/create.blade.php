@@ -29,8 +29,8 @@
                 <div class="row g-9 mb-5">
                     <!-- Numéro de Porte -->
                     <div class="col-md-4 fv-row">
-                        <label class="required fs-6 fw-semibold mb-2">Numéro de Porte</label>
-                        <input type="number" name="numero_porte" class="form-control form-control-solid @error('numero_porte') is-invalid @enderror" value="{{ old('numero_porte') }}" min="1" required />
+                        <label class="fs-6 fw-semibold mb-2">Numéro de Porte (facultatif)</label>
+                        <input type="text" maxlength="50" name="numero_porte" class="form-control form-control-solid @error('numero_porte') is-invalid @enderror" value="{{ old('numero_porte') }}" />
                         @error('numero_porte')
                             <div class="invalid-feedback">{{ $message }}</div>
                         @enderror
@@ -48,7 +48,7 @@
 
                 <div class="row g-9">
                     <!-- Référence Cadastrale -->
-                    <div class="col-md-6 fv-row">
+                    <div class="col-md-4 fv-row">
                         <label class="fs-6 fw-semibold mb-2">Référence Cadastrale</label>
                         <input type="text" name="reference_cadastrale" class="form-control form-control-solid @error('reference_cadastrale') is-invalid @enderror" value="{{ old('reference_cadastrale') }}" />
                         @error('reference_cadastrale')
@@ -56,10 +56,24 @@
                         @enderror
                     </div>
 
+                    <!-- Quartier (FORM-001 : le carré est facultatif, le quartier ne l'est pas) -->
+                    <div class="col-md-4 fv-row">
+                        <label class="required fs-6 fw-semibold mb-2" for="quartier_id">Quartier</label>
+                        <select id="quartier_id" name="quartier_id" class="form-select form-select-solid @error('quartier_id') is-invalid @enderror" data-control="select2" required>
+                            <option value="">Sélectionner un quartier...</option>
+                            @foreach($quartiers as $q)
+                                <option value="{{ $q->id }}" @selected(old('quartier_id') == $q->id)>{{ $q->nom }}</option>
+                            @endforeach
+                        </select>
+                        @error('quartier_id')
+                            <div class="invalid-feedback">{{ $message }}</div>
+                        @enderror
+                    </div>
+
                     <!-- Carré -->
-                    <div class="col-md-6 fv-row">
-                        <label class="required fs-6 fw-semibold mb-2">Carré géographique (Bloc)</label>
-                        <select name="carre_id" class="form-select form-select-solid @error('carre_id') is-invalid @enderror" data-control="select2" required>
+                    <div class="col-md-4 fv-row">
+                        <label class="fs-6 fw-semibold mb-2">Carré géographique (facultatif)</label>
+                        <select name="carre_id" class="form-select form-select-solid @error('carre_id') is-invalid @enderror" data-control="select2">
                             <option value="">Sélectionner un carré...</option>
                             @foreach($carres as $carre)
                                 <option value="{{ $carre->id }}" {{ old('carre_id') == $carre->id ? 'selected' : '' }}>{{ $carre->nom }}</option>
@@ -82,8 +96,8 @@
                 <div class="row g-9">
                     <!-- Hommes -->
                     <div class="col-md-4 fv-row">
-                        <label class="required fs-6 fw-semibold mb-2">Nombre d'Hommes</label>
-                        <input type="number" name="nombre_hommes" class="form-control form-control-solid @error('nombre_hommes') is-invalid @enderror" value="{{ old('nombre_hommes', 0) }}" min="0" required />
+                        <label class="fs-6 fw-semibold mb-2">Nombre d'Hommes</label>
+                        <input type="number" name="nombre_hommes" class="form-control form-control-solid @error('nombre_hommes') is-invalid @enderror" value="{{ old('nombre_hommes') }}" min="0" />
                         @error('nombre_hommes')
                             <div class="invalid-feedback">{{ $message }}</div>
                         @enderror
@@ -91,8 +105,8 @@
 
                     <!-- Femmes -->
                     <div class="col-md-4 fv-row">
-                        <label class="required fs-6 fw-semibold mb-2">Nombre de Femmes</label>
-                        <input type="number" name="nombre_femmes" class="form-control form-control-solid @error('nombre_femmes') is-invalid @enderror" value="{{ old('nombre_femmes', 0) }}" min="0" required />
+                        <label class="fs-6 fw-semibold mb-2">Nombre de Femmes</label>
+                        <input type="number" name="nombre_femmes" class="form-control form-control-solid @error('nombre_femmes') is-invalid @enderror" value="{{ old('nombre_femmes') }}" min="0" />
                         @error('nombre_femmes')
                             <div class="invalid-feedback">{{ $message }}</div>
                         @enderror
@@ -100,8 +114,8 @@
 
                     <!-- Enfants -->
                     <div class="col-md-4 fv-row">
-                        <label class="required fs-6 fw-semibold mb-2">Nombre d'Enfants</label>
-                        <input type="number" name="nombre_enfants" class="form-control form-control-solid @error('nombre_enfants') is-invalid @enderror" value="{{ old('nombre_enfants', 0) }}" min="0" required />
+                        <label class="fs-6 fw-semibold mb-2">Nombre d'Enfants</label>
+                        <input type="number" name="nombre_enfants" class="form-control form-control-solid @error('nombre_enfants') is-invalid @enderror" value="{{ old('nombre_enfants') }}" min="0" />
                         @error('nombre_enfants')
                             <div class="invalid-feedback">{{ $message }}</div>
                         @enderror

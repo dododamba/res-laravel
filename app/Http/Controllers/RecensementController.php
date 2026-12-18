@@ -10,6 +10,7 @@ use App\Enums\RecensementStatut;
 use App\Http\Requests\SaveRecensementRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\Support\Facades\DB;
 
 class RecensementController extends Controller
@@ -67,7 +68,7 @@ class RecensementController extends Controller
      */
     public function store(SaveRecensementRequest $request)
     {
-        Gate::authorize('create', [Recensement::class, $request->validated('quartier_id'), $request->validated('carre_id')]); // SEC-024 : rôle + zone
+        Gate::authorize('create', [Recensement::class, $request->validated('quartier_id'), $request->validated('carre_id')]); // SEC-024 : rôle + zone (carré facultatif)
         $recensement = DB::transaction(function () use ($request) {
             $rec = new Recensement();
             $rec->fill($request->validated());
@@ -77,11 +78,14 @@ class RecensementController extends Controller
                 $rec->enqueteur_id = auth()->user()->agent->id;
             }
 
+            // FORM-001 : id et uuid sont NOT NULL et le modèle ne les génère pas (création web en échec, cf. BE-014).
+            $rec->id = (string) Str::uuid();
+            $rec->uuid = $rec->id;
             $rec->save();
 
             // Synchronisation de la relation pivot ManyToMany des besoins prioritaires
             if ($request->has('priorites')) {
-                $rec->priorites()->sync($request->input('priorites'));
+                $rec->priorites()->sync($request->input('priorites') ?? []);
             }
 
             // Journalisation de la timeline de statut
@@ -146,7 +150,7 @@ class RecensementController extends Controller
             $recensement->update($request->validated());
 
             if ($request->has('priorites')) {
-                $recensement->priorites()->sync($request->input('priorites'));
+                $recensement->priorites()->sync($request->input('priorites') ?? []);
             }
 
             if (!empty($changes)) {

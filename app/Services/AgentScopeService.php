@@ -245,9 +245,8 @@ class AgentScopeService
                         $q->whereIn('carre_id', $carreIds);
                     }
                     if (!empty($quartierIds)) {
-                        $q->orWhereHas('carre', function ($cq) use ($quartierIds) {
-                            $cq->whereIn('quartier_id', $quartierIds);
-                        });
+                        // FORM-001 : habitation sans carré → quartier enregistré sur la fiche.
+                        $q->orWhere(fn ($sq) => $sq->dansQuartiers($quartierIds));
                     }
                 });
 

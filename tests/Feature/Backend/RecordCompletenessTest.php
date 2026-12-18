@@ -65,9 +65,8 @@ class RecordCompletenessTest extends TestCase
         $this->assertSame([], $r->priorites);
         $this->assertSame([], $r->members);
         $this->assertTrue($r->attributes['est_incomplet']);
-        foreach (['members', 'chef', 'quartier_id', 'carre_id', 'adresse', 'chef_telephone', 'priorites'] as $f) {
-            $this->assertContains($f, $r->attributes['champs_manquants']);
-        }
+        // FORM-001 : champs obligatoires seulement ; les facultatifs restent NULL sans être signalés.
+        $this->assertEqualsCanonicalizing(['members', 'chef', 'quartier_id', 'adresse'], $r->attributes['champs_manquants']);
     }
 
     public function test_menage_ancien_format_chef_devient_membre_et_compteurs_calcules(): void
@@ -125,9 +124,7 @@ class RecordCompletenessTest extends TestCase
         $this->assertNull($r->attributes['nombre_enfants']);
         $this->assertNull($r->attributes['nombre_hommes']);
         $this->assertSame(2, $r->attributes['nombre_personnes']);
-        foreach (['members.0.age', 'members.0.profession', 'members.0.niveau_scolaire', 'members.1.sexe', 'members.1.age', 'members.1.prenom'] as $f) {
-            $this->assertContains($f, $r->missingFields);
-        }
+        $this->assertEqualsCanonicalizing(['members.1.sexe', 'members.1.prenom', 'quartier_id', 'adresse'], $r->missingFields);
         $this->assertNotContains('chef', $r->missingFields);
     }
 
@@ -169,9 +166,7 @@ class RecordCompletenessTest extends TestCase
         $this->assertNull($r->attributes['effectif_hommes']);
         $this->assertNull($r->attributes['effectif_femmes']);
         $this->assertSame('micro', $r->attributes['taille']->value);
-        foreach (['promoteur_nom', 'telephone', 'adresse', 'quartier_id', 'carre_id', 'categorie_id', 'secteur_id'] as $f) {
-            $this->assertContains($f, $r->missingFields);
-        }
+        $this->assertEqualsCanonicalizing(['promoteur_nom', 'adresse', 'quartier_id', 'categorie_id'], $r->missingFields);
     }
 
     public function test_habitat_compteurs_absents_restent_null(): void
@@ -203,7 +198,8 @@ class RecordCompletenessTest extends TestCase
         $this->assertNull($op->nom_entreprise, 'plus de ENT-MOB-…');
         $this->assertNull($op->nom_commercial);
         $this->assertTrue($op->est_incomplet);
-        $this->assertContains('carre_id', $op->champs_manquants);
+        $this->assertContains('quartier_id', $op->champs_manquants);
+        $this->assertNotContains('carre_id', $op->champs_manquants, 'FORM-001 : carré facultatif');
         $this->assertContains('nom_commercial', $op->champs_manquants);
     }
 

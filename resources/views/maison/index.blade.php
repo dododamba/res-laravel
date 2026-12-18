@@ -77,10 +77,11 @@
                                 </div>
                             </td>
                             <td class="text-center">
-                                <span class="text-gray-800 fw-bold fs-6">Porte {{ $maison->numero_porte }}</span>
+                                <span class="text-gray-800 fw-bold fs-6">{{ $maison->numero_porte ? 'Porte '.$maison->numero_porte : 'Sans numéro' }}</span>
                             </td>
                             <td>
-                                <span class="text-gray-800 fw-bold d-block fs-6">{{ $maison->carre?->nom ?? '-' }}</span>
+                                <span class="text-gray-800 fw-bold d-block fs-6">{{ $maison->carre?->nom ?? 'Sans carré' }}</span>
+                                <span class="text-muted fs-7">{{ $maison->quartierRattache()?->nom }}</span>
                             </td>
                             <td>
                                 <div class="d-flex flex-column">

@@ -174,18 +174,19 @@ class SyncWriteAuthorizationTest extends TestCase
         $this->assertNothingWritten($ko['uuid']);
     }
 
-    public function test_dec041_quartier_et_carre_obligatoires_sans_repli_carre_first(): void
+    public function test_quartier_obligatoire_et_carre_exige_de_l_agent_limite_a_un_carre(): void
     {
+        // FORM-001 (révise DEC-041) : le carré est facultatif, sauf pour userA, affecté au seul carré C1.
         $sansCarre = $this->menage($this->q1, null);
         $sansRien = $this->menage(null, null);
 
         $res = $this->push($this->userA, ['menages' => [$sansCarre, $sansRien]])->assertOk();
         $res->assertJsonCount(0, 'data.recensements');
-        $r1 = $this->assertDenied($res, $sansCarre['uuid'], 'rejected', 'validation', 'obligatoires');
+        $r1 = $this->assertDenied($res, $sansCarre['uuid'], 'rejected', 'validation', 'indiquez le carré');
         $this->assertArrayHasKey('carre_id', $r1['errors']);
         $this->assertArrayNotHasKey('quartier_id', $r1['errors']);
-        $r2 = $this->assertDenied($res, $sansRien['uuid'], 'rejected', 'validation', 'obligatoires');
-        $this->assertArrayHasKey('carre_id', $r2['errors']);
+        $r2 = $this->assertDenied($res, $sansRien['uuid'], 'rejected', 'validation', 'quartier est obligatoire');
+        $this->assertArrayNotHasKey('carre_id', $r2['errors']);
         $this->assertArrayHasKey('quartier_id', $r2['errors']);
         $this->assertSame(0, Recensement::withoutGlobalScopes()->count());
         $this->assertNothingWritten($sansCarre['uuid']);
@@ -195,7 +196,7 @@ class SyncWriteAuthorizationTest extends TestCase
         $admin = $this->makeUser('ROLE_ADMIN');
         $adm = $this->menage(null, null);
         $res = $this->push($admin, ['menages' => [$adm]])->assertOk();
-        $this->assertDenied($res, $adm['uuid'], 'rejected', 'validation', 'obligatoires');
+        $this->assertDenied($res, $adm['uuid'], 'rejected', 'validation', 'quartier est obligatoire');
         $this->assertSame(0, Recensement::withoutGlobalScopes()->count());
         $this->assertNothingWritten($adm['uuid']);
     }
@@ -317,7 +318,7 @@ class SyncWriteAuthorizationTest extends TestCase
         $this->assertContains($this->resultFor($res, $habitatOk['uuid'])['status'], ['accepted', 'incomplete']);
         $this->assertContains($this->resultFor($res, $opOk['uuid'])['status'], ['accepted', 'incomplete']);
         $this->assertSame('habitat', $this->assertDenied($res, $habitatKo['uuid'], 'rejected', 'out_of_scope', "n'est pas dans votre zone")['type']);
-        $this->assertDenied($res, $habitatSansCarre['uuid'], 'rejected', 'validation', 'obligatoires');
+        $this->assertDenied($res, $habitatSansCarre['uuid'], 'rejected', 'validation', 'indiquez le carré');
         $this->assertSame('operateur', $this->assertDenied($res, $opKo['uuid'], 'rejected', 'out_of_scope', "n'est pas dans votre zone")['type']);
         $this->assertDenied($res, $opHorsQuartier['uuid'], 'rejected', 'validation', "n'appartient pas au quartier");
 

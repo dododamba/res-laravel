@@ -4,6 +4,7 @@ namespace App\Services\Authorization;
 
 use App\Models\Operateur;
 use App\Models\Parameters\Carre;
+use App\Models\Parameters\Quartier;
 use App\Models\User;
 use App\Services\AgentScopeService;
 use Illuminate\Database\Eloquent\Model;
@@ -21,9 +22,11 @@ use Illuminate\Database\Eloquent\Model;
  *     seule » par RoleAndPermissionSeeder) sans rôle d'écriture → `forbidden_role`. Autres rôles
  *     ou aucun rôle → comportement actuel conservé (autorisé, sous réserve du périmètre) en
  *     attendant DEC-013.
- *  2. Fiche terrain : quartier ET carré obligatoires (`location_required`), carré existant
- *     (`unknown_location`), carré appartenant au quartier (`carre_not_in_quartier`). S'applique
- *     aussi aux administrateurs (règle de donnée, pas de périmètre).
+ *  2. Fiche terrain : quartier obligatoire (`location_required`) et existant ; carré FACULTATIF
+ *     (FORM-001 / DEC-081, révise DEC-041) mais, s'il est renseigné, existant (`unknown_location`) et
+ *     appartenant au quartier (`carre_not_in_quartier`). S'applique aussi aux administrateurs (règle de
+ *     donnée, pas de périmètre). Carré exigé (`location_required`) de l'agent affecté à des carrés précis
+ *     de ce quartier : sans lui, sa zone n'est pas vérifiable.
  *  3. Périmètre (non-administrateurs) = affectations actives (statut, dates) :
  *     - affectation AU CARRÉ (carre_id renseigné) → ce carré seulement ;
  *     - affectation AU QUARTIER (carre_id vide) → tous les carrés du quartier.
@@ -77,6 +80,14 @@ class RecordWriteAuthorization
         }
 
         if (! $this->inScope($user, (string) $quartierId, (string) $carreId)) {
+            if (($carreId === null || $carreId === '') && $this->hasCarreAssignmentIn($user, (string) $quartierId)) {
+                return WriteDecision::deny(
+                    WriteDecision::LOCATION_REQUIRED,
+                    'Votre affectation est limitée à certains carrés de ce quartier : indiquez le carré.',
+                    ['carre_id' => ['Le carré est obligatoire pour votre affectation.']]
+                );
+            }
+
             return WriteDecision::deny(
                 WriteDecision::OUT_OF_SCOPE,
                 "Ce quartier ou ce carré n'est pas dans votre zone d'affectation."
@@ -191,27 +202,36 @@ class RecordWriteAuthorization
         })();
     }
 
-    private function validateLocation(mixed $quartierId, mixed $carreId): ?WriteDecision
+    /** L'agent est-il affecté à un ou plusieurs carrés précis de ce quartier ? */
+    private function hasCarreAssignmentIn(User $user, string $quartierId): bool
     {
-        $errors = [];
+        $carres = $this->writeScope($user)['carres'];
+
+        return $carres !== [] && Carre::query()->whereKey($carres)->where('quartier_id', $quartierId)->exists();
+    }
+
+    /** Règles de donnée sur la localisation (sans périmètre) ; null si elle est valide. */
+    public function validateLocation(mixed $quartierId, mixed $carreId): ?WriteDecision
+    {
         if ($quartierId === null || $quartierId === '') {
-            $errors['quartier_id'] = ['Le quartier est obligatoire.'];
-        }
-        if ($carreId === null || $carreId === '') {
-            $errors['carre_id'] = ['Le carré est obligatoire.'];
-        }
-        if ($errors) {
             return WriteDecision::deny(
                 WriteDecision::LOCATION_REQUIRED,
-                'Le quartier et le carré sont obligatoires pour une fiche terrain.',
-                $errors
+                'Le quartier est obligatoire pour une fiche terrain.',
+                ['quartier_id' => ['Le quartier est obligatoire.']]
             );
         }
 
-        if (! is_scalar($quartierId) || ! is_scalar($carreId)) {
+        if (! is_scalar($quartierId) || ($carreId !== null && ! is_scalar($carreId))) {
             return WriteDecision::deny(WriteDecision::UNKNOWN_LOCATION, 'Quartier ou carré invalide.', [
-                'carre_id' => ['Identifiant de carré invalide.'],
+                is_scalar($quartierId) ? 'carre_id' : 'quartier_id' => ['Identifiant invalide.'],
             ]);
+        }
+
+        if ($carreId === null || $carreId === '') {
+            return Quartier::query()->whereKey((string) $quartierId)->exists() ? null
+                : WriteDecision::deny(WriteDecision::UNKNOWN_LOCATION, 'Le quartier indiqué est inconnu.', [
+                    'quartier_id' => ['Quartier inconnu.'],
+                ]);
         }
 
         $carreQuartier = Carre::query()->whereKey((string) $carreId)->value('quartier_id');

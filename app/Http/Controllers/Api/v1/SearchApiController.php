@@ -56,7 +56,7 @@ class SearchApiController extends Controller
 
         // 1. RECHERCHE HABITATS (MAISONS)
         if (in_array($type, ['all', 'habitat', 'maison'])) {
-            $maisonQuery = Maison::with(['carre.quartier']);
+            $maisonQuery = Maison::with(['carre.quartier', 'quartier']);
 
             if (! empty($q)) {
                 $maisonQuery->where(function ($query) use ($q) {
@@ -72,9 +72,7 @@ class SearchApiController extends Controller
                 $maisonQuery->where('carre_id', $carreId);
             }
             if ($quartierId) {
-                $maisonQuery->whereHas('carre', function ($query) use ($quartierId) {
-                    $query->where('quartier_id', $quartierId);
-                });
+                $maisonQuery->dansQuartiers([$quartierId]);
             }
             if ($statut) {
                 $maisonQuery->where('statut', $statut);
@@ -83,10 +81,8 @@ class SearchApiController extends Controller
             $maisons = $maisonQuery->orderBy('created_at', 'desc')->limit(50)->get();
 
             foreach ($maisons as $m) {
-                $quartierObj = $m->carre && $m->carre->quartier ? [
-                    'id' => $m->carre->quartier->id,
-                    'nom' => $m->carre->quartier->nom,
-                ] : null;
+                $quartier = $m->quartierRattache();
+                $quartierObj = $quartier ? ['id' => $quartier->id, 'nom' => $quartier->nom] : null;
 
                 $carreObj = $m->carre ? [
                     'id' => $m->carre->id,
@@ -101,7 +97,7 @@ class SearchApiController extends Controller
                     'type_label' => 'Habitation',
                     'titre' => 'Porte N° '.($m->numero_porte ?: 'S/N'),
                     'sous_titre' => $m->adresse ?: ($carreObj ? "Carré: {$carreObj['nom']}" : 'Habitation'),
-                    'code_ref' => $m->reference_cadastrale ?: ("PORTE-{$m->numero_porte}"),
+                    'code_ref' => $m->reference_cadastrale ?: 'PORTE-'.($m->numero_porte ?: 'S/N'),
                     'telephone' => $m->proprietaire_telephone ?: '',
                     'statut' => $statutVal,
                     'quartier' => $quartierObj,

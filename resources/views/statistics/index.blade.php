@@ -272,6 +272,22 @@
             } else {
                 tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">Aucun carré répertorié dans ce quartier.</td></tr>';
             }
+
+            // Fiches du quartier dont le carré n'est pas renseigné (champ facultatif).
+            var sans = res.data && res.data.sans_carre;
+            if (sans && sans.fiches_collectees > 0) {
+                var trSans = document.createElement('tr');
+                trSans.innerHTML = `
+                    <td class="ps-4 text-muted">Sans carré renseigné</td>
+                    <td class="text-center">${sans.menages}</td>
+                    <td class="text-center">${sans.habitats}</td>
+                    <td class="text-center">${sans.operateurs}</td>
+                    <td class="text-center fw-bold">${sans.fiches_collectees}</td>
+                    <td class="text-center">${new Intl.NumberFormat('fr-FR').format(sans.montantEncaisse)} FCFA</td>
+                    <td class="text-center text-muted">—</td>
+                `;
+                tbody.appendChild(trSans);
+            }
         })
         .catch(function() {
             document.getElementById('carresLoading').classList.add('d-none');

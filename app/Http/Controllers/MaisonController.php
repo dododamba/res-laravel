@@ -5,11 +5,14 @@ namespace App\Http\Controllers;
 use App\Enums\MaisonStatut;
 use App\Models\Maison;
 use App\Models\Parameters\Carre;
+use App\Models\Parameters\Quartier;
+use App\Services\Census\LocationConsistency;
 use App\Services\Workflow\MaisonWorkflowService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 
 class MaisonController extends Controller
 {
@@ -23,18 +26,33 @@ class MaisonController extends Controller
     private function rules(): array
     {
         return [
-            'numero_porte' => 'required|integer|min:1',
+            // FORM-001 : porte et carré facultatifs (la porte est un texte, comme sur le mobile : « 12B »).
+            'numero_porte' => ['nullable', 'regex:/^.{1,50}$/u'],
             'adresse' => 'required|string|max:255',
-            'carre_id' => 'required|exists:carres,id',
+            'quartier_id' => 'required_without:carre_id|nullable|exists:quartiers,id',
+            'carre_id' => 'nullable|exists:carres,id',
             'reference_cadastrale' => 'nullable|string|max:255',
-            'nombre_hommes' => 'required|integer|min:0',
-            'nombre_femmes' => 'required|integer|min:0',
-            'nombre_enfants' => 'required|integer|min:0',
+            'nombre_hommes' => 'nullable|integer|min:0',
+            'nombre_femmes' => 'nullable|integer|min:0',
+            'nombre_enfants' => 'nullable|integer|min:0',
             'gps_latitude' => 'nullable|numeric|between:-90,90',
             'gps_longitude' => 'nullable|numeric|between:-180,180',
             'photo' => 'nullable|image|max:5120', // Max 5Mo
             'document_cadastre' => 'nullable|file|mimes:pdf,jpeg,png|max:10240', // Max 10Mo
         ];
+    }
+
+    /** Champs validés, avec quartier et carré cohérents (quartier lu sur le carré s'il n'est pas choisi). */
+    private function validated(Request $request): array
+    {
+        $data = $request->validate($this->rules());
+        $data['carre_id'] ??= null;
+        $data['quartier_id'] ??= LocationConsistency::quartierOfCarre($data['carre_id']);
+        if ($message = LocationConsistency::carreError($data['carre_id'], $data['quartier_id'])) {
+            throw ValidationException::withMessages(['carre_id' => $message]);
+        }
+
+        return $data;
     }
 
     /**
@@ -44,7 +62,7 @@ class MaisonController extends Controller
     {
         // L'isolation de sécurité d'enquêteur s'applique automatiquement via le scope global !
         $query = Maison::query()
-            ->with(['carre', 'enqueteur.personne'])
+            ->with(['carre.quartier', 'quartier', 'enqueteur.personne'])
             ->latest();
 
         // Filtrage par Carré si spécifié
@@ -73,7 +91,9 @@ class MaisonController extends Controller
 
         $carres = Carre::active()->orderBy('nom')->get();
 
-        return view('maison.create', compact('carres'));
+        $quartiers = Quartier::active()->orderBy('nom')->get();
+
+        return view('maison.create', compact('carres', 'quartiers'));
     }
 
     /**
@@ -83,7 +103,7 @@ class MaisonController extends Controller
     {
         Gate::authorize('create', Maison::class);
 
-        $data = $request->validate($this->rules());
+        $data = $this->validated($request);
 
         $maison = new Maison;
         // BE-014 : uniquement les champs validés (statut, enqueteur/controleur/validateur non forçables).
@@ -125,7 +145,7 @@ class MaisonController extends Controller
 
         return redirect()
             ->route('maison.index')
-            ->with('success', "La fiche d'habitation N°{$maison->numero_porte} a été créée avec ses justificatifs.");
+            ->with('success', "La fiche d'habitation ".($maison->numero_porte ? "N°{$maison->numero_porte} " : '').'a été créée avec ses justificatifs.');
     }
 
     /**
@@ -137,7 +157,7 @@ class MaisonController extends Controller
         Gate::authorize('view', $maison);
 
         // Chargement explicite des relations et des historiques
-        $maison->load(['carre', 'enqueteur.personne', 'controleur.personne', 'validateur.personne', 'historiques']);
+        $maison->load(['carre.quartier', 'quartier', 'enqueteur.personne', 'controleur.personne', 'validateur.personne', 'historiques']);
 
         return view('maison.show', compact('maison'));
     }
@@ -151,7 +171,9 @@ class MaisonController extends Controller
 
         $carres = Carre::active()->orderBy('nom')->get();
 
-        return view('maison.edit', compact('maison', 'carres'));
+        $quartiers = Quartier::active()->orderBy('nom')->get();
+
+        return view('maison.edit', compact('maison', 'carres', 'quartiers'));
     }
 
     /**
@@ -161,15 +183,15 @@ class MaisonController extends Controller
     {
         Gate::authorize('update', $maison);
 
-        $data = $request->validate($this->rules());
+        $data = $this->validated($request);
 
         $changes = [];
-        $fields = ['numero_porte', 'adresse', 'carre_id', 'nombre_hommes', 'nombre_femmes', 'nombre_enfants', 'gps_latitude', 'gps_longitude'];
+        $fields = ['numero_porte', 'adresse', 'quartier_id', 'carre_id', 'nombre_hommes', 'nombre_femmes', 'nombre_enfants', 'gps_latitude', 'gps_longitude'];
         foreach ($fields as $field) {
-            if ($maison->{$field} != $request->input($field)) {
+            if ($maison->{$field} != ($data[$field] ?? null)) {
                 $changes[$field] = [
                     'before' => $maison->{$field},
-                    'after' => $request->input($field),
+                    'after' => $data[$field] ?? null,
                 ];
             }
         }

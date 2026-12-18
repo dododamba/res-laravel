@@ -78,9 +78,8 @@ class SyncNormalizationTest extends TestCase
         $r = $this->resultFor($this->syncPush($this->agentUser, ['menages' => [$m]])->assertOk(), $m['uuid']);
         $this->assertSame('incomplete', $r['status']);
         $this->assertNull($r['reason']);
-        foreach (['members', 'chef', 'adresse', 'chef_telephone', 'priorites', 'nombre_handicapes'] as $f) {
-            $this->assertContains($f, $r['missing_fields']);
-        }
+        // FORM-001 : seuls les champs obligatoires sont signalés (téléphone, besoins et handicap sont facultatifs).
+        $this->assertEqualsCanonicalizing(['members', 'chef', 'adresse'], $r['missing_fields']);
 
         $rec = Recensement::withoutGlobalScopes()->find($m['uuid']);
         $this->assertTrue($rec->est_incomplet);

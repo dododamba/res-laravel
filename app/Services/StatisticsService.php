@@ -158,10 +158,10 @@ class StatisticsService
 
         $habitatsPerQuartier = Maison::query()
             ->leftJoin('carres', 'maisons.carre_id', '=', 'carres.id')
-            ->selectRaw('carres.quartier_id, COUNT(maisons.id) as count')
-            ->whereNotNull('carres.quartier_id')
-            ->groupBy('carres.quartier_id')
-            ->pluck('count', 'carres.quartier_id');
+            // FORM-001 : habitation sans carré → quartier enregistré sur la fiche.
+            ->selectRaw('COALESCE(carres.quartier_id, maisons.quartier_id) as quartier, COUNT(maisons.id) as count')
+            ->groupByRaw('COALESCE(carres.quartier_id, maisons.quartier_id)')
+            ->pluck('count', 'quartier');
 
         $paiementsPerQuartier = PaiementTaxe::query()
             ->join('taxe_operateurs', 'paiement_taxes.taxe_operateur_id', '=', 'taxe_operateurs.id')
@@ -334,7 +334,17 @@ class StatisticsService
             ];
         }
 
+        // FORM-001 : fiches du quartier sans carré renseigné (sinon absentes de ce détail, carré facultatif).
+        $m = $menagesPerCarre->get('');
+        $sansCarre = [
+            'menages' => (int) ($m->total_menages ?? 0),
+            'habitats' => Maison::query()->whereNull('carre_id')->where('quartier_id', $quartierId)->count(),
+            'operateurs' => (int) ($operateursPerCarre->get('') ?? 0),
+            'montantEncaisse' => (float) ($paiementsPerCarre->get('')->total ?? 0),
+        ];
+
         return [
+            'sans_carre' => $sansCarre + ['fiches_collectees' => $sansCarre['menages'] + $sansCarre['habitats'] + $sansCarre['operateurs']],
             'scope' => 'carres',
             'quartier' => [
                 'id' => $quartier->id,

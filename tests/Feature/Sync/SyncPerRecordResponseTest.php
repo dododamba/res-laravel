@@ -84,7 +84,7 @@ class SyncPerRecordResponseTest extends TestCase
 
         $r = $this->resultFor($res, $sansCarre['uuid']);
         $this->assertSame(['rejected', 'validation'], [$r['status'], $r['reason']]);
-        $this->assertStringContainsString('obligatoires', $r['message']);
+        $this->assertStringContainsString('indiquez le carré', $r['message']);
 
         $r = $this->resultFor($res, 'pas-un-uuid');
         $this->assertSame(['rejected', 'validation'], [$r['status'], $r['reason']]);

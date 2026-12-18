@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Model;
  * - Administrateurs (slug exact) : tout, y compris l'archivage.
  * - Création / modification : rôle ROLE_ENQUETEUR (comme MaisonPolicy et RoleAndPermissionSeeder,
  *   seul rôle non administrateur doté de *_CREATE/*_EDIT) ET brique RecordWriteAuthorization
- *   (DEC-041 quartier + carré, carré du quartier, périmètre, propriétaire).
+ *   (quartier obligatoire, carré facultatif mais cohérent, périmètre, propriétaire).
  * - Archivage : administrateurs seulement (aucun rôle non administrateur n'a *_DELETE).
  */
 trait AuthorizesFieldRecords
@@ -49,10 +49,16 @@ trait AuthorizesFieldRecords
             return false;
         }
 
+        // FORM-001 : un carré transmis vide est un carré retiré, pas « celui de la fiche ».
+        if (func_num_args() === 2) {
+            $quartierId = $record->getAttribute('quartier_id');
+            $carreId = $record->getAttribute('carre_id');
+        }
+
         return app(RecordWriteAuthorization::class)->canWriteRecord(
             $user,
-            $quartierId ?? $record->getAttribute('quartier_id'),
-            $carreId ?? $record->getAttribute('carre_id'),
+            $quartierId,
+            $carreId,
             $record
         )->allowed;
     }

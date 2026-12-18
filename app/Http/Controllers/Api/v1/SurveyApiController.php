@@ -12,6 +12,7 @@ use App\Models\Maison;
 use App\Models\Operateur;
 use App\Models\Recensement;
 use App\Services\AgentScopeService;
+use App\Services\Authorization\RecordWriteAuthorization;
 use App\Services\Census\RecordCompletenessService;
 use App\Services\TaxAssignmentService;
 use App\Traits\ApiResponse;
@@ -20,6 +21,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class SurveyApiController extends Controller
 {
@@ -113,6 +115,15 @@ class SurveyApiController extends Controller
         );
     }
 
+    /** FORM-001 : localisation facultative ici, mais existante et cohérente si elle est transmise (422). */
+    private function assertLocation(?string $quartierId, ?string $carreId): void
+    {
+        $decision = $quartierId || $carreId ? app(RecordWriteAuthorization::class)->validateLocation($quartierId, $carreId) : null;
+        if ($decision !== null) {
+            throw ValidationException::withMessages($decision->errors);
+        }
+    }
+
     /**
      * Attache un média encodé en Base64 à la maison.
      */
@@ -164,10 +175,14 @@ class SurveyApiController extends Controller
         $maison->fill($normalized->attributes);
         $maison->statut = MaisonStatut::SOUMIS;
 
-        if ($maison->carre_id && ! $this->scopeService->canAccessCarre($maison->carre_id)) {
+        $this->assertLocation($maison->quartier_id, $maison->carre_id);
+        $allowed = $maison->carre_id
+            ? $this->scopeService->canAccessCarre($maison->carre_id)
+            : (! $maison->quartier_id || $this->scopeService->canAccessQuartier($maison->quartier_id));
+        if (! $allowed) {
             return $this->buildResponse(
                 success: false,
-                message: "Accès refusé : Vous n'êtes pas autorisé à enregistrer une habitation dans ce carré.",
+                message: "Accès refusé : Vous n'êtes pas autorisé à enregistrer une habitation dans cette zone.",
                 statusCode: 403
             );
         }
@@ -230,6 +245,7 @@ class SurveyApiController extends Controller
         $op->fill($normalized->attributes);
         $op->statut = OperateurStatut::SOUMIS;
 
+        $this->assertLocation($op->quartier_id, $op->carre_id);
         if ($op->quartier_id && ! $this->scopeService->canAccessQuartier($op->quartier_id)) {
             return $this->buildResponse(
                 success: false,

@@ -79,7 +79,7 @@ class MobileDashboardController extends Controller
             $activities[] = [
                 'id' => 'maison_'.$m->id,
                 'title' => 'Enquête Habitation',
-                'description' => "Saisie de l'Habitation n°{$m->numero_porte} ({$m->adresse})",
+                'description' => "Saisie de l'Habitation ".($m->numero_porte ? "n°{$m->numero_porte} " : '').'('.($m->adresse ?: 'adresse non renseignée').')',
                 'timestamp' => $m->created_at ? $m->created_at->format('Y-m-d H:i:s') : now()->toDateTimeString(),
                 'type' => 'maison',
                 'status' => 'success',
